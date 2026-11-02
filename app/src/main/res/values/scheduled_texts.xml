@@ -1,0 +1,4 @@
+<resources>
+    <!-- The Compose screens draw their own colors; this only sets the window behind them. -->
+    <style name="ScheduledTextsTheme" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>

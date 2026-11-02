@@ -6,6 +6,7 @@ import java.io.FileInputStream
 plugins {
     alias(libs.plugins.android)
     alias(libs.plugins.kotlinSerialization)
+    alias(libs.plugins.kotlinCompose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.detekt)
 }
@@ -37,6 +38,8 @@ android {
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
         versionName = project.property("VERSION_NAME").toString()
         versionCode = project.property("VERSION_CODE").toString().toInt()
+        // Fossify Commons toggles the launcher-icon aliases as "<APP_ID>.activities.SplashActivity.<Color>"
+        manifestPlaceholders["baseAppId"] = project.property("APP_ID").toString()
         ksp {
             arg("room.schemaLocation", "$projectDir/schemas")
         }
@@ -64,6 +67,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        compose = true
         buildConfig = true
     }
 
@@ -115,7 +119,8 @@ android {
         )
     }
 
-    namespace = project.property("APP_ID").toString()
+    // Kept at the upstream package so R/BuildConfig imports stay unchanged; APP_ID is only the install id.
+    namespace = "org.fossify.messages"
 
     lint {
         checkReleaseBuilds = false
@@ -152,5 +157,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.bundles.room)
     ksp(libs.androidx.room.compiler)
+    implementation(libs.bundles.compose)
+    implementation(libs.androidx.work.runtime.ktx)
     detektPlugins(libs.compose.detekt)
 }
