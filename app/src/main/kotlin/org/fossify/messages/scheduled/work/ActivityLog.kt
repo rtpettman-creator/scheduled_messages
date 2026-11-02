@@ -13,6 +13,8 @@ object ActivityLog {
     const val INFO = "info"
     const val OK = "ok"
     const val ERROR = "error"
+    /** An incoming text from someone a schedule recently texted. */
+    const val REPLY = "reply"
 
     suspend fun add(context: Context, s: Schedule?, level: String, message: String) {
         try {

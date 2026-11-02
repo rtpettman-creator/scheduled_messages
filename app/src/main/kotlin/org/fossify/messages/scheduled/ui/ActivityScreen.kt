@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
@@ -90,7 +91,7 @@ fun ActivityScreen(vm: AppViewModel) {
                 item {
                     EmptyState(
                         "Nothing yet",
-                        "Sends, skips, errors, and schedule changes will show up here.",
+                        "Sends, skips, errors, replies, and schedule changes will show up here.",
                     )
                 }
             }
@@ -124,6 +125,7 @@ private fun LogLine(e: LogEntry, time: String) {
     val (icon, tint) = when (e.level) {
         ActivityLog.OK -> Icons.Outlined.CheckCircle to OkGreen
         ActivityLog.ERROR -> Icons.Outlined.ErrorOutline to WarnOrange
+        ActivityLog.REPLY -> Icons.AutoMirrored.Outlined.Reply to MaterialTheme.colorScheme.primary
         else -> Icons.Outlined.Info to MaterialTheme.colorScheme.onSurfaceVariant
     }
     AppCard {

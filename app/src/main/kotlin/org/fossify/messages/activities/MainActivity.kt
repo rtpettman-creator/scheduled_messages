@@ -5,12 +5,16 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.provider.Telephony
 import android.text.TextUtils
+import android.view.View
 import androidx.appcompat.content.res.AppCompatResources
+import com.google.android.material.chip.Chip
 import org.fossify.commons.dialogs.PermissionRequiredDialog
 import org.fossify.commons.extensions.adjustAlpha
 import org.fossify.commons.extensions.appLaunched
@@ -26,6 +30,7 @@ import org.fossify.commons.extensions.checkWhatsNew
 import org.fossify.commons.extensions.convertToBitmap
 import org.fossify.commons.extensions.fadeIn
 import org.fossify.commons.extensions.formatDateOrTime
+import org.fossify.commons.extensions.getContrastColor
 import org.fossify.commons.extensions.getMyContactsCursor
 import org.fossify.commons.extensions.getProperBackgroundColor
 import org.fossify.commons.extensions.getProperPrimaryColor
@@ -70,6 +75,9 @@ import org.fossify.messages.models.Conversation
 import org.fossify.messages.models.Events
 import org.fossify.messages.models.Message
 import org.fossify.messages.models.SearchResult
+import org.fossify.messages.folders.FoldersActivity
+import org.fossify.messages.scheduled.data.AppDatabase
+import org.fossify.messages.scheduled.data.Folder
 import org.fossify.messages.scheduled.ui.ScheduledTextsActivity
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
@@ -79,6 +87,12 @@ class MainActivity : SimpleActivity() {
     override var isSearchBarEnabled = true
     
     private val MAKE_DEFAULT_APP_REQUEST = 1
+
+    // Folders: null = Inbox (conversations not filed in any folder)
+    private var selectedFolderId: Long? = null
+    private var folders: List<Folder> = emptyList()
+    private var folderOfThread: Map<Long, Long> = emptyMap()
+    private var allConversations: ArrayList<Conversation>? = null
 
     private var storedTextColor = 0
     private var storedFontSize = 0
@@ -134,6 +148,7 @@ class MainActivity : SimpleActivity() {
         binding.conversationsProgressBar.setIndicatorColor(properPrimaryColor)
         binding.conversationsProgressBar.trackColor = properPrimaryColor.adjustAlpha(LOWER_ALPHA)
         checkShortcut()
+        refreshFolders()
     }
 
     override fun onPause() {
@@ -179,6 +194,7 @@ class MainActivity : SimpleActivity() {
         binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
                 R.id.show_scheduled_texts -> launchScheduledTexts()
+                R.id.show_folders -> startActivity(Intent(applicationContext, FoldersActivity::class.java))
                 R.id.show_recycle_bin -> launchRecycleBin()
                 R.id.show_archived -> launchArchivedConversations()
                 R.id.settings -> launchSettings()
@@ -301,6 +317,7 @@ class MainActivity : SimpleActivity() {
             } catch (_: Exception) {
                 listOf()
             }
+            loadFolderState()
 
             runOnUiThread {
                 setupConversations(conversations, cached = true)
@@ -366,9 +383,10 @@ class MainActivity : SimpleActivity() {
                 }
             }
 
-            val allConversations = conversationsDB.getNonArchived() as ArrayList<Conversation>
+            val nonArchived = conversationsDB.getNonArchived() as ArrayList<Conversation>
+            loadFolderState()
             runOnUiThread {
-                setupConversations(allConversations)
+                setupConversations(nonArchived)
             }
 
             if (config.appRunCount == 1) {
@@ -405,7 +423,10 @@ class MainActivity : SimpleActivity() {
         conversations: ArrayList<Conversation>,
         cached: Boolean = false,
     ) {
+        allConversations = conversations
+        renderFolderTabs(conversations)
         val sortedConversations = conversations
+            .filter { folderOfThread[it.threadId] == selectedFolderId }
             .sortedWith(
                 compareByDescending<Conversation> {
                     config.pinnedConversations.contains(it.threadId.toString())
@@ -418,7 +439,7 @@ class MainActivity : SimpleActivity() {
             showOrHideProgress(conversations.isEmpty())
         } else {
             showOrHideProgress(false)
-            showOrHidePlaceholder(conversations.isEmpty())
+            showOrHidePlaceholder(sortedConversations.isEmpty())
         }
 
         try {
@@ -449,6 +470,70 @@ class MainActivity : SimpleActivity() {
         binding.noConversationsPlaceholder.beVisibleIf(show)
         binding.noConversationsPlaceholder.text = getString(R.string.no_conversations_found)
         binding.noConversationsPlaceholder2.beVisibleIf(show)
+    }
+
+    /** Reads folders and which conversation is in which. Blocking; call off the main thread. */
+    private fun loadFolderState() {
+        try {
+            val dao = AppDatabase.get(this).dao()
+            folders = dao.foldersSync()
+            folderOfThread = dao.threadFoldersSync().associate { it.threadId to it.folderId }
+            if (folders.none { it.id == selectedFolderId }) selectedFolderId = null
+        } catch (_: Exception) {
+            folders = emptyList()
+            folderOfThread = emptyMap()
+            selectedFolderId = null
+        }
+    }
+
+    /** Inbox + one chip per folder, each with its unread count. Hidden when there are no folders. */
+    private fun renderFolderTabs(conversations: List<Conversation>) {
+        binding.folderTabsHolder.beVisibleIf(folders.isNotEmpty())
+        val group = binding.folderTabs
+        group.setOnCheckedStateChangeListener(null)
+        group.removeAllViews()
+        if (folders.isEmpty()) return
+
+        val primary = getProperPrimaryColor()
+        val textColor = getProperTextColor()
+        val checkedState = intArrayOf(android.R.attr.state_checked)
+        val background = ColorStateList(arrayOf(checkedState, intArrayOf()), intArrayOf(primary, Color.TRANSPARENT))
+        val text = ColorStateList(arrayOf(checkedState, intArrayOf()), intArrayOf(primary.getContrastColor(), textColor))
+
+        fun unread(folderId: Long?) =
+            conversations.count { !it.read && folderOfThread[it.threadId] == folderId }
+
+        val tabs = listOf<Pair<Long?, String>>(null to getString(R.string.inbox)) + folders.map { it.id to it.name }
+        tabs.forEach { (id, name) ->
+            val count = unread(id)
+            group.addView(Chip(this).apply {
+                this.id = View.generateViewId()
+                tag = id
+                this.text = if (count > 0) "$name · $count" else name
+                isCheckable = true
+                isCheckedIconVisible = false
+                isChecked = id == selectedFolderId
+                chipBackgroundColor = background
+                setTextColor(text)
+                chipStrokeColor = ColorStateList.valueOf(textColor.adjustAlpha(LOWER_ALPHA))
+                chipStrokeWidth = resources.displayMetrics.density
+            })
+        }
+        group.setOnCheckedStateChangeListener { g, checkedIds ->
+            val chip = checkedIds.firstOrNull()?.let { g.findViewById<Chip>(it) } ?: return@setOnCheckedStateChangeListener
+            selectedFolderId = chip.tag as Long?
+            allConversations?.let { setupConversations(it) }
+            binding.conversationsList.scrollToPosition(0)
+        }
+    }
+
+    /** Picks up folder changes made in the Folders screen or the long-press menu. */
+    private fun refreshFolders() {
+        val conversations = allConversations ?: return
+        ensureBackgroundThread {
+            loadFolderState()
+            runOnUiThread { setupConversations(conversations) }
+        }
     }
 
     private fun fadeOutSearch() {

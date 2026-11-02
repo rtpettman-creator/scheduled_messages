@@ -4,12 +4,15 @@ import android.content.Intent
 import android.text.TextUtils
 import android.view.Menu
 import org.fossify.commons.dialogs.ConfirmationDialog
+import org.fossify.commons.dialogs.RadioGroupDialog
 import org.fossify.commons.extensions.addBlockedNumber
 import org.fossify.commons.extensions.copyToClipboard
 import org.fossify.commons.extensions.launchActivityIntent
 import org.fossify.commons.extensions.notificationManager
+import org.fossify.commons.extensions.toast
 import org.fossify.commons.helpers.KEY_PHONE
 import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.commons.models.RadioItem
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.messages.R
 import org.fossify.messages.activities.SimpleActivity
@@ -25,6 +28,10 @@ import org.fossify.messages.extensions.updateConversationArchivedStatus
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.messaging.isShortCodeWithLetters
 import org.fossify.messages.models.Conversation
+import org.fossify.messages.scheduled.data.AppDatabase
+import org.fossify.messages.scheduled.data.ThreadFolder
+
+private const val INBOX_ID = -1
 
 class ConversationsAdapter(
     activity: SimpleActivity,
@@ -82,6 +89,39 @@ class ConversationsAdapter(
             R.id.cab_pin_conversation -> pinConversation(true)
             R.id.cab_unpin_conversation -> pinConversation(false)
             R.id.cab_select_all -> selectAll()
+            R.id.cab_move_to_folder -> moveToFolder()
+        }
+    }
+
+    private fun moveToFolder() {
+        val threadIds = getSelectedItems().map { it.threadId }
+        ensureBackgroundThread {
+            val dao = AppDatabase.get(activity).dao()
+            val folders = dao.foldersSync()
+            val current = threadIds.singleOrNull()?.let { dao.folderOfThread(it)?.toInt() } ?: INBOX_ID
+            activity.runOnUiThread {
+                if (folders.isEmpty()) {
+                    activity.toast("Create a folder first: ⋮ → Folders")
+                    return@runOnUiThread
+                }
+                val items = arrayListOf(RadioItem(INBOX_ID, activity.getString(R.string.inbox)))
+                folders.forEach { items.add(RadioItem(it.id.toInt(), it.name)) }
+                RadioGroupDialog(activity, items, current) { picked ->
+                    ensureBackgroundThread {
+                        threadIds.forEach { threadId ->
+                            if (picked == INBOX_ID) {
+                                dao.clearThreadFolder(threadId)
+                            } else {
+                                dao.setThreadFolder(ThreadFolder(threadId, (picked as Int).toLong()))
+                            }
+                        }
+                        activity.runOnUiThread {
+                            finishActMode()
+                            refreshConversations()
+                        }
+                    }
+                }
+            }
         }
     }
 

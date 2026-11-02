@@ -81,3 +81,79 @@ data class LogEntry(
     val level: String = "info",
     val message: String = "",
 )
+
+/**
+ * One number a schedule texted, so a reply from that number can be logged against it.
+ * [number] holds only the last 10 digits, which is how incoming senders are matched.
+ */
+@Entity(tableName = "sent_to", indices = [Index("number")])
+data class SentTo(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val scheduleId: Long = 0,
+    val number: String = "",
+    val name: String = "",
+    val at: Long = System.currentTimeMillis(),
+)
+
+/** A folder that conversations can be moved into, by hand or by its rules. */
+@Entity(tableName = "folders")
+data class Folder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "",
+    /** Tab order on the main screen. */
+    val position: Int = 0,
+    /** false = new texts in this folder arrive silently. */
+    val notify: Boolean = true,
+    /** true = new texts in this folder are marked read right away. */
+    val markRead: Boolean = false,
+)
+
+/** One condition that sends a matching incoming text's conversation to [folderId]. */
+@Entity(
+    tableName = "folder_rules",
+    foreignKeys = [ForeignKey(
+        entity = Folder::class,
+        parentColumns = ["id"],
+        childColumns = ["folderId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("folderId")],
+)
+data class FolderRule(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val folderId: Long = 0,
+    /** One of the FolderRules.KIND_* values. */
+    val kind: String = "",
+    /** The number, phrase or pattern for KIND_SENDER, KIND_CONTAINS and KIND_REGEX; unused otherwise. */
+    val value: String = "",
+    /** Rules from every folder are checked in this order; the first match gets the text. */
+    val position: Int = 0,
+)
+
+/** Query result: a rule plus the name of the folder it files into. */
+data class RuleWithFolder(
+    val id: Long,
+    val folderId: Long,
+    val kind: String,
+    val value: String,
+    val position: Int,
+    val folderName: String,
+) {
+    fun toRule() = FolderRule(id = id, folderId = folderId, kind = kind, value = value, position = position)
+}
+
+/** Which folder a conversation is in. Conversations with no row are in the Inbox. */
+@Entity(
+    tableName = "thread_folders",
+    foreignKeys = [ForeignKey(
+        entity = Folder::class,
+        parentColumns = ["id"],
+        childColumns = ["folderId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("folderId")],
+)
+data class ThreadFolder(
+    @PrimaryKey val threadId: Long = 0,
+    val folderId: Long = 0,
+)

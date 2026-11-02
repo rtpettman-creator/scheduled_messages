@@ -1,4 +1,11 @@
 <resources>
     <!-- The Compose screens draw their own colors; this only sets the window behind them. -->
     <style name="ScheduledTextsTheme" parent="Theme.AppCompat.DayNight.NoActionBar" />
+
+    <!-- Strings for features added in this fork (English only) -->
+    <string name="copy_code">Copy %s</string>
+    <string name="folders">Folders</string>
+    <string name="inbox">Inbox</string>
+    <string name="move_to_folder">Move to folder</string>
+    <string name="manage_folders">Manage folders</string>
 </resources>

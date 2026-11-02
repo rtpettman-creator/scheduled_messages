@@ -223,6 +223,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".receivers.CopyCodeReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".receivers.DirectReplyReceiver"
             android:enabled="true"
             android:exported="false" />
@@ -252,6 +256,14 @@
             android:name=".scheduled.ui.ScheduledTextsActivity"
             android:exported="false"
             android:label="@string/scheduled_texts"
+            android:parentActivityName=".activities.MainActivity"
+            android:theme="@style/ScheduledTextsTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".folders.FoldersActivity"
+            android:exported="false"
+            android:label="@string/folders"
             android:parentActivityName=".activities.MainActivity"
             android:theme="@style/ScheduledTextsTheme"
             android:windowSoftInputMode="adjustResize" />

@@ -87,6 +87,78 @@ abstract class AppDao {
     @Query("DELETE FROM log")
     abstract suspend fun clearLog()
 
+    // Reply tracking. Blocking calls: these run from SMS receivers on a background thread.
+    @Insert
+    abstract fun insertSentTo(rows: List<SentTo>)
+
+    @Query("SELECT * FROM sent_to WHERE number = :number AND at >= :since ORDER BY at DESC LIMIT 1")
+    abstract fun latestSentTo(number: String, since: Long): SentTo?
+
+    @Query("DELETE FROM sent_to WHERE at < :before")
+    abstract fun pruneSentTo(before: Long)
+
+    @Query("SELECT * FROM schedules WHERE id = :id")
+    abstract fun scheduleSync(id: Long): Schedule?
+
+    @Insert
+    abstract fun insertLogSync(entry: LogEntry)
+
+    // Folders
+    @Query("SELECT * FROM folders ORDER BY position, id")
+    abstract fun foldersFlow(): Flow<List<Folder>>
+
+    @Query("SELECT * FROM folders ORDER BY position, id")
+    abstract fun foldersSync(): List<Folder>
+
+    @Query("SELECT * FROM folders WHERE id = :id")
+    abstract fun folderSync(id: Long): Folder?
+
+    @Upsert
+    abstract fun upsertFolder(folder: Folder): Long
+
+    @Query("DELETE FROM folders WHERE id = :id")
+    abstract fun deleteFolder(id: Long)
+
+    /** All rules in priority order: the first one that matches gets the text. */
+    @Query("SELECT * FROM folder_rules ORDER BY position, id")
+    abstract fun rulesSync(): List<FolderRule>
+
+    @Query(
+        "SELECT r.id, r.folderId, r.kind, r.value, r.position, f.name AS folderName " +
+            "FROM folder_rules r JOIN folders f ON f.id = r.folderId ORDER BY r.position, r.id"
+    )
+    abstract fun rulesWithFolderFlow(): Flow<List<RuleWithFolder>>
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM folder_rules")
+    abstract fun maxRulePosition(): Int
+
+    @Query("UPDATE folder_rules SET position = :position WHERE id = :id")
+    abstract fun setRulePosition(id: Long, position: Int)
+
+    @Query("SELECT * FROM folder_rules WHERE folderId = :folderId ORDER BY id")
+    abstract fun rulesFlow(folderId: Long): Flow<List<FolderRule>>
+
+    @Insert
+    abstract fun insertRule(rule: FolderRule): Long
+
+    @Query("DELETE FROM folder_rules WHERE id = :id")
+    abstract fun deleteRule(id: Long)
+
+    @Query("SELECT * FROM thread_folders")
+    abstract fun threadFoldersSync(): List<ThreadFolder>
+
+    @Query("SELECT folderId FROM thread_folders WHERE threadId = :threadId")
+    abstract fun folderOfThread(threadId: Long): Long?
+
+    @Upsert
+    abstract fun setThreadFolder(row: ThreadFolder)
+
+    @Query("DELETE FROM thread_folders WHERE threadId = :threadId")
+    abstract fun clearThreadFolder(threadId: Long)
+
+    @Query("SELECT COUNT(*) FROM thread_folders WHERE folderId = :folderId")
+    abstract fun threadCount(folderId: Long): Int
+
     /** Saves a group and replaces its member list. Returns the group id. */
     @Transaction
     open suspend fun saveGroup(group: RecipientGroup, members: List<Member>): Long {

@@ -79,16 +79,20 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     fetched.message,
             )
             // A one-person "group" is just a normal text, so only use MMS for two or more numbers.
-            if (s.sendAsGroup && members.size > 1) return sendGroup(s, members.map { it.number }, fetched.message, test)
+            if (s.sendAsGroup && members.size > 1) {
+                return sendGroup(s, members.map { Outgoing(it.number, it.name, fetched.message) }, fetched.message, test)
+            }
             outgoing = members.map { Outgoing(it.number, it.name, fetched.message) }
         }
 
         var sent = 0
+        val delivered = mutableListOf<Outgoing>()
         for ((i, o) in outgoing.withIndex()) {
             val who = if (o.name.isBlank()) o.to else "${o.name} (${o.to})"
             try {
                 SmsSender.send(applicationContext, o.to, o.text)
                 sent++
+                delivered += o
                 log(s, ActivityLog.OK, if (fetched.perPerson) "Sent to $who:\n${o.text}" else "Sent to $who")
             } catch (e: SecurityException) {
                 return fail(s, "SMS permission not granted")
@@ -97,6 +101,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             if (i < outgoing.lastIndex) delay(SEND_GAP_MS)
         }
+        ReplyTracker.recordSent(applicationContext, s.id, delivered)
 
         val label = if (test) "Test sent" else "Sent"
         val noun = if (fetched.perPerson) "people" else "numbers"
@@ -123,7 +128,8 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         return ForegroundInfo(NOTIFICATION_ID, notification)
     }
 
-    private suspend fun sendGroup(s: Schedule, numbers: List<String>, text: String, test: Boolean): Result {
+    private suspend fun sendGroup(s: Schedule, members: List<Outgoing>, text: String, test: Boolean): Result {
+        val numbers = members.map { it.to }
         try {
             SmsSender.sendGroup(applicationContext, numbers, text)
         } catch (e: SecurityException) {
@@ -131,6 +137,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: Exception) {
             return fail(s, "Group text failed: ${e.message ?: e.javaClass.simpleName}")
         }
+        ReplyTracker.recordSent(applicationContext, s.id, members)
         val label = if (test) "Test group text sent" else "Group text sent"
         dao.setScheduleStatus(s.id, "$label ${stamp()} · ${numbers.size} numbers", true)
         log(s, ActivityLog.OK, "$label to ${numbers.size} numbers as one MMS · check the conversation for delivery")
