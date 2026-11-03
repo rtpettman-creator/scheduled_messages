@@ -8,4 +8,9 @@
     <string name="inbox">Inbox</string>
     <string name="move_to_folder">Move to folder</string>
     <string name="manage_folders">Manage folders</string>
+    <string name="templates">Templates</string>
+    <string name="backup_restore">Backup &amp; restore</string>
+    <string name="unread_filter">Unread</string>
+    <string name="no_unread_conversations">No unread conversations</string>
+    <string name="insert_template">Insert template</string>
 </resources>

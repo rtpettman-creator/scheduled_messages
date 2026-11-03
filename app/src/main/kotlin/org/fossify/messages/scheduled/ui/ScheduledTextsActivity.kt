@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Group
@@ -45,6 +46,7 @@ private val tabs = listOf(
     Tab("schedules", "Schedules", Icons.Outlined.CalendarMonth),
     Tab("sources", "Sources", Icons.Outlined.ChatBubbleOutline),
     Tab("recipients", "Recipients", Icons.Outlined.Group),
+    Tab("sent", "Sent", Icons.AutoMirrored.Outlined.Send),
     Tab("activity", "Activity", Icons.Outlined.History),
 )
 
@@ -98,6 +100,9 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
             }
             composable("activity") {
                 ActivityScreen(vm)
+            }
+            composable("sent") {
+                SentScreen(vm)
             }
             composable("group/{id}", arguments = idArg) { entry ->
                 GroupEditScreen(vm, entry.arguments?.getLong("id") ?: 0L, onDone = { nav.popBackStack() })

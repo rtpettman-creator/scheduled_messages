@@ -196,6 +196,7 @@ import org.fossify.messages.models.ThreadItem.ThreadDateTime
 import org.fossify.messages.models.ThreadItem.ThreadError
 import org.fossify.messages.models.ThreadItem.ThreadSending
 import org.fossify.messages.models.ThreadItem.ThreadSent
+import org.fossify.messages.templates.TemplatePicker
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
 import org.greenrobot.eventbus.ThreadMode
@@ -866,6 +867,7 @@ class ThreadActivity : SimpleActivity() {
 
             confirmManageContacts.applyColorFilter(textColor)
             threadAddAttachment.applyColorFilter(textColor)
+            threadInsertTemplate.applyColorFilter(textColor)
 
             val properPrimaryColor = getProperPrimaryColor()
             threadMessagesFastscroller.updateColors(properPrimaryColor)
@@ -943,6 +945,7 @@ class ThreadActivity : SimpleActivity() {
             }
 
             threadTypeMessage.setText(intent.getStringExtra(THREAD_TEXT))
+            threadInsertTemplate.setOnClickListener { insertTemplate() }
             threadAddAttachment.setOnClickListener {
                 if (attachmentPickerHolder.isVisible()) {
                     isAttachmentPickerVisible = false
@@ -2134,6 +2137,19 @@ class ThreadActivity : SimpleActivity() {
             } else {
                 launchScheduleSendDialog()
             }
+        }
+    }
+
+    /** Fills a template for this conversation's people and inserts it at the cursor. */
+    private fun insertTemplate() {
+        // Contacts without a saved name show their number; those get no name placeholder value.
+        val people = participants.map { p -> p.name.takeIf { name -> name.any(Char::isLetter) }.orEmpty() }
+        TemplatePicker.show(this, people) { text ->
+            val box = binding.messageHolder.threadTypeMessage
+            val start = box.selectionStart.coerceAtLeast(0)
+            val end = box.selectionEnd.coerceAtLeast(0)
+            box.text?.replace(minOf(start, end), maxOf(start, end), text)
+            box.requestFocus()
         }
     }
 

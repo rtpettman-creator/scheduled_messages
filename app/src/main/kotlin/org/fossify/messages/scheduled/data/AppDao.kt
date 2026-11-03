@@ -159,6 +159,91 @@ abstract class AppDao {
     @Query("SELECT COUNT(*) FROM thread_folders WHERE folderId = :folderId")
     abstract fun threadCount(folderId: Long): Int
 
+    // Sent history
+    @Insert
+    abstract fun insertSent(rows: List<SentMessage>)
+
+    /** Newest first. A blank [q] returns everything; otherwise matches text, names, numbers or schedule. */
+    @Query(
+        "SELECT * FROM sent_messages WHERE :q = '' " +
+            "OR text LIKE '%' || :q || '%' OR recipients LIKE '%' || :q || '%' " +
+            "OR numbers LIKE '%' || :q || '%' OR scheduleName LIKE '%' || :q || '%' " +
+            "ORDER BY at DESC LIMIT 500"
+    )
+    abstract fun searchSent(q: String): Flow<List<SentMessage>>
+
+    // Templates
+    @Query("SELECT * FROM templates ORDER BY name COLLATE NOCASE")
+    abstract fun templatesFlow(): Flow<List<MessageTemplate>>
+
+    @Query("SELECT * FROM templates ORDER BY name COLLATE NOCASE")
+    abstract fun templatesSync(): List<MessageTemplate>
+
+    @Upsert
+    abstract fun upsertTemplate(template: MessageTemplate): Long
+
+    @Query("DELETE FROM templates WHERE id = :id")
+    abstract fun deleteTemplate(id: Long)
+
+    @Query("SELECT * FROM template_values ORDER BY name COLLATE NOCASE")
+    abstract fun templateValuesFlow(): Flow<List<TemplateValue>>
+
+    @Query("SELECT * FROM template_values ORDER BY name COLLATE NOCASE")
+    abstract fun templateValuesSync(): List<TemplateValue>
+
+    @Upsert
+    abstract fun upsertTemplateValue(value: TemplateValue): Long
+
+    @Query("DELETE FROM template_values WHERE id = :id")
+    abstract fun deleteTemplateValue(id: Long)
+
+    // Backup & restore: blocking, whole-table reads and writes
+    @Query("SELECT * FROM sources") abstract fun allSources(): List<Source>
+    @Query("SELECT * FROM recipient_groups") abstract fun allGroups(): List<RecipientGroup>
+    @Query("SELECT * FROM members") abstract fun allMembers(): List<Member>
+    @Query("SELECT * FROM schedules") abstract fun allSchedules(): List<Schedule>
+    @Query("SELECT * FROM folder_rules") abstract fun allRules(): List<FolderRule>
+
+    @Query("DELETE FROM schedules") abstract fun clearSchedules()
+    @Query("DELETE FROM sources") abstract fun clearSources()
+    @Query("DELETE FROM recipient_groups") abstract fun clearGroups() // members cascade
+    @Query("DELETE FROM folders") abstract fun clearFolders() // rules and thread folders cascade
+    @Query("DELETE FROM templates") abstract fun clearTemplates()
+    @Query("DELETE FROM template_values") abstract fun clearTemplateValues()
+
+    @Insert abstract fun insertSources(rows: List<Source>)
+    @Insert abstract fun insertGroups(rows: List<RecipientGroup>)
+    @Insert abstract fun insertMembersSync(rows: List<Member>)
+    @Insert abstract fun insertSchedules(rows: List<Schedule>)
+    @Insert abstract fun insertFolders(rows: List<Folder>)
+    @Insert abstract fun insertRules(rows: List<FolderRule>)
+    @Insert abstract fun insertThreadFolders(rows: List<ThreadFolder>)
+    @Insert abstract fun insertTemplates(rows: List<MessageTemplate>)
+    @Insert abstract fun insertTemplateValues(rows: List<TemplateValue>)
+
+    /**
+     * Replaces the whole configuration in one transaction, keeping the backup's ids so
+     * schedules still point at their sources and groups, and rules at their folders.
+     */
+    @Transaction
+    open fun replaceConfig(c: ConfigBackup, threadFolders: List<ThreadFolder>) {
+        clearSchedules()
+        clearSources()
+        clearGroups()
+        clearFolders()
+        clearTemplates()
+        clearTemplateValues()
+        insertSources(c.sources)
+        insertGroups(c.groups)
+        insertMembersSync(c.members)
+        insertSchedules(c.schedules)
+        insertFolders(c.folders)
+        insertRules(c.rules)
+        insertThreadFolders(threadFolders)
+        insertTemplates(c.templates)
+        insertTemplateValues(c.templateValues)
+    }
+
     /** Saves a group and replaces its member list. Returns the group id. */
     @Transaction
     open suspend fun saveGroup(group: RecipientGroup, members: List<Member>): Long {

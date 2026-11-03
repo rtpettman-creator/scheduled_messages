@@ -4,9 +4,11 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
 /** An Apps Script web app endpoint that returns the message to send. */
 @Entity(tableName = "sources")
+@Serializable
 data class Source(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",
@@ -23,6 +25,7 @@ data class Source(
 )
 
 @Entity(tableName = "recipient_groups")
+@Serializable
 data class RecipientGroup(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",
@@ -38,6 +41,7 @@ data class RecipientGroup(
     )],
     indices = [Index("groupId")],
 )
+@Serializable
 data class Member(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val groupId: Long = 0,
@@ -47,6 +51,7 @@ data class Member(
 
 /** A weekly schedule. Bit i of [daysMask] is set for each day it runs (0 = Sunday … 6 = Saturday). */
 @Entity(tableName = "schedules")
+@Serializable
 data class Schedule(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",
@@ -95,8 +100,25 @@ data class SentTo(
     val at: Long = System.currentTimeMillis(),
 )
 
+/** One text a schedule sent, kept so sends can be searched. A group MMS is one row. */
+@Entity(tableName = "sent_messages", indices = [Index("at")])
+data class SentMessage(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val scheduleId: Long = 0,
+    val scheduleName: String = "",
+    val at: Long = System.currentTimeMillis(),
+    /** Display names (or numbers when there's no name), comma-separated. */
+    val recipients: String = "",
+    /** Numbers as sent, comma-separated; used to open the conversation. */
+    val numbers: String = "",
+    val text: String = "",
+    val isGroup: Boolean = false,
+    val isTest: Boolean = false,
+)
+
 /** A folder that conversations can be moved into, by hand or by its rules. */
 @Entity(tableName = "folders")
+@Serializable
 data class Folder(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",
@@ -119,6 +141,7 @@ data class Folder(
     )],
     indices = [Index("folderId")],
 )
+@Serializable
 data class FolderRule(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val folderId: Long = 0,
@@ -141,6 +164,24 @@ data class RuleWithFolder(
 ) {
     fun toRule() = FolderRule(id = id, folderId = folderId, kind = kind, value = value, position = position)
 }
+
+/** A reusable message. [body] may contain placeholders like {first_name} or {location}. */
+@Entity(tableName = "templates")
+@Serializable
+data class MessageTemplate(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "",
+    val body: String = "",
+)
+
+/** A saved placeholder value, e.g. name "location", value "Ward building". */
+@Entity(tableName = "template_values", indices = [Index("name", unique = true)])
+@Serializable
+data class TemplateValue(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "",
+    val value: String = "",
+)
 
 /** Which folder a conversation is in. Conversations with no row are in the Inbox. */
 @Entity(

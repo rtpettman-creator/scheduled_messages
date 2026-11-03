@@ -102,6 +102,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (i < outgoing.lastIndex) delay(SEND_GAP_MS)
         }
         ReplyTracker.recordSent(applicationContext, s.id, delivered)
+        SentHistory.recordEach(applicationContext, s, delivered, test)
 
         val label = if (test) "Test sent" else "Sent"
         val noun = if (fetched.perPerson) "people" else "numbers"
@@ -138,6 +139,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             return fail(s, "Group text failed: ${e.message ?: e.javaClass.simpleName}")
         }
         ReplyTracker.recordSent(applicationContext, s.id, members)
+        SentHistory.recordGroup(applicationContext, s, members, text, test)
         val label = if (test) "Test group text sent" else "Group text sent"
         dao.setScheduleStatus(s.id, "$label ${stamp()} · ${numbers.size} numbers", true)
         log(s, ActivityLog.OK, "$label to ${numbers.size} numbers as one MMS · check the conversation for delivery")

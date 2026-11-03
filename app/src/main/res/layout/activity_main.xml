@@ -74,20 +74,35 @@
                     android:id="@+id/folder_tabs_holder"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:scrollbars="none"
-                    android:visibility="gone"
-                    tools:visibility="visible">
+                    android:scrollbars="none">
 
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/folder_tabs"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
                         android:paddingStart="@dimen/activity_margin"
-                        android:paddingEnd="@dimen/activity_margin"
-                        app:chipSpacingHorizontal="@dimen/small_margin"
-                        app:selectionRequired="true"
-                        app:singleLine="true"
-                        app:singleSelection="true" />
+                        android:paddingEnd="@dimen/activity_margin">
+
+                        <!-- Independent of the folder tabs: narrows whichever tab is shown -->
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/unread_filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/medium_margin"
+                            android:checkable="true"
+                            android:text="@string/unread_filter"
+                            app:checkedIconVisible="false" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/folder_tabs"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:chipSpacingHorizontal="@dimen/small_margin"
+                            app:selectionRequired="true"
+                            app:singleLine="true"
+                            app:singleSelection="true" />
+                    </LinearLayout>
 
                 </HorizontalScrollView>
 

@@ -9,6 +9,7 @@ import org.fossify.messages.scheduled.data.AppDatabase
 import org.fossify.messages.scheduled.data.Member
 import org.fossify.messages.scheduled.data.RecipientGroup
 import org.fossify.messages.scheduled.data.Schedule
+import org.fossify.messages.scheduled.data.SentMessage
 import org.fossify.messages.scheduled.data.Source
 import org.fossify.messages.scheduled.work.ActivityLog
 import org.fossify.messages.scheduled.work.FetchResult
@@ -29,6 +30,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val logs = dao.logs().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun clearLog() = viewModelScope.launch { dao.clearLog() }
+
+    /** Scheduled sends matching [query] (text, names, numbers or schedule name), newest first. */
+    fun searchSent(query: String): Flow<List<SentMessage>> = dao.searchSent(query.trim())
 
     fun rescheduleAll() = viewModelScope.launch { Schedules.rescheduleAll(ctx) }
 
