@@ -90,6 +90,7 @@ import org.fossify.messages.models.ThreadItem.ThreadDateTime
 import org.fossify.messages.models.ThreadItem.ThreadError
 import org.fossify.messages.models.ThreadItem.ThreadSending
 import org.fossify.messages.models.ThreadItem.ThreadSent
+import org.fossify.messages.tags.TagPicker
 import org.joda.time.DateTime
 
 class ThreadAdapter(
@@ -135,6 +136,7 @@ class ThreadAdapter(
             findItem(R.id.cab_select_text).isVisible = isOneItemSelected && hasText
             findItem(R.id.cab_properties).isVisible = isOneItemSelected
             findItem(R.id.cab_restore).isVisible = isRecycleBin
+            findItem(R.id.cab_tag_message).isVisible = !isRecycleBin && selectedMessages.isNotEmpty()
         }
     }
 
@@ -153,6 +155,9 @@ class ThreadAdapter(
             R.id.cab_restore -> askConfirmRestore()
             R.id.cab_select_all -> selectAll()
             R.id.cab_properties -> showMessageDetails()
+            R.id.cab_tag_message -> TagPicker.forMessages(activity, getSelectedItems().filterIsInstance<Message>()) {
+                activity.runOnUiThread { finishActMode() }
+            }
         }
     }
 

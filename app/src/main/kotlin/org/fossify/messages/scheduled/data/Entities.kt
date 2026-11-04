@@ -116,6 +116,66 @@ data class SentMessage(
     val isTest: Boolean = false,
 )
 
+/**
+ * A reminder to reply to a conversation ([threadId] set) or a standalone to-do ([threadId] null).
+ * [title] is the conversation's name or the to-do itself.
+ */
+@Entity(tableName = "reminders", indices = [Index("at")])
+data class Reminder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val threadId: Long? = null,
+    val title: String = "",
+    val note: String = "",
+    val at: Long = 0,
+    val done: Boolean = false,
+)
+
+/** A label you can put on conversations and on single messages, then search by. */
+@Entity(tableName = "tags", indices = [Index("name", unique = true)])
+data class Tag(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "",
+)
+
+@Entity(
+    tableName = "conversation_tags",
+    primaryKeys = ["threadId", "tagId"],
+    foreignKeys = [ForeignKey(entity = Tag::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("tagId")],
+)
+data class ConversationTag(
+    val threadId: Long,
+    val tagId: Long,
+)
+
+/**
+ * A tagged message. The text and date are copied when tagging so the Tags screen can list
+ * them without reading every conversation; the message itself stays in the conversation.
+ */
+@Entity(
+    tableName = "message_tags",
+    primaryKeys = ["messageId", "isMms", "tagId"],
+    foreignKeys = [ForeignKey(entity = Tag::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("tagId")],
+)
+data class MessageTag(
+    val messageId: Long,
+    val isMms: Boolean,
+    val tagId: Long,
+    val threadId: Long,
+    val body: String,
+    /** Seconds since 1970, like Message.date. */
+    val date: Int,
+)
+
+/** Query result: a tag plus how many conversations and messages carry it. */
+data class TagWithCounts(
+    val id: Long,
+    val name: String,
+    val conversations: Int,
+    val messages: Int,
+)
+
 /** A folder that conversations can be moved into, by hand or by its rules. */
 @Entity(tableName = "folders")
 @Serializable

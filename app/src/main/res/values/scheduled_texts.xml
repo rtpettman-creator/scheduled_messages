@@ -10,6 +10,10 @@
     <string name="manage_folders">Manage folders</string>
     <string name="templates">Templates</string>
     <string name="backup_restore">Backup &amp; restore</string>
+    <string name="remind_me">Remind me</string>
+    <string name="tag">Tag…</string>
+    <string name="tags">Tags</string>
+    <string name="reminders">Reminders</string>
     <string name="unread_filter">Unread</string>
     <string name="no_unread_conversations">No unread conversations</string>
     <string name="insert_template">Insert template</string>

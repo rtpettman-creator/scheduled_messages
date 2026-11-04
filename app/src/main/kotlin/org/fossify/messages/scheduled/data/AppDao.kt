@@ -172,6 +172,82 @@ abstract class AppDao {
     )
     abstract fun searchSent(q: String): Flow<List<SentMessage>>
 
+    // Tags. Blocking calls are used from the View-based screens on a background thread.
+    @Query(
+        "SELECT t.id, t.name, " +
+            "(SELECT COUNT(*) FROM conversation_tags c WHERE c.tagId = t.id) AS conversations, " +
+            "(SELECT COUNT(*) FROM message_tags m WHERE m.tagId = t.id) AS messages " +
+            "FROM tags t ORDER BY t.name COLLATE NOCASE"
+    )
+    abstract fun tagsWithCountsFlow(): Flow<List<TagWithCounts>>
+
+    @Query("SELECT * FROM tags ORDER BY name COLLATE NOCASE")
+    abstract fun tagsSync(): List<Tag>
+
+    @Query("SELECT * FROM tags WHERE name = :name COLLATE NOCASE")
+    abstract fun tagByName(name: String): Tag?
+
+    @Insert
+    abstract fun insertTag(tag: Tag): Long
+
+    @Query("UPDATE tags SET name = :name WHERE id = :id")
+    abstract fun renameTag(id: Long, name: String)
+
+    @Query("DELETE FROM tags WHERE id = :id")
+    abstract fun deleteTag(id: Long)
+
+    @Query("SELECT * FROM conversation_tags WHERE threadId IN (:threadIds)")
+    abstract fun conversationTags(threadIds: List<Long>): List<ConversationTag>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    abstract fun addConversationTag(row: ConversationTag)
+
+    @Query("DELETE FROM conversation_tags WHERE threadId = :threadId AND tagId = :tagId")
+    abstract fun removeConversationTag(threadId: Long, tagId: Long)
+
+    @Query("SELECT threadId FROM conversation_tags WHERE tagId = :tagId")
+    abstract fun threadsWithTagFlow(tagId: Long): Flow<List<Long>>
+
+    @Query("SELECT threadId FROM conversation_tags WHERE tagId = :tagId")
+    abstract fun threadsWithTag(tagId: Long): List<Long>
+
+    @Query("SELECT * FROM message_tags WHERE tagId = :tagId ORDER BY date DESC")
+    abstract fun messagesWithTag(tagId: Long): List<MessageTag>
+
+    @Query("SELECT * FROM message_tags WHERE messageId IN (:messageIds)")
+    abstract fun messageTags(messageIds: List<Long>): List<MessageTag>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    abstract fun addMessageTag(row: MessageTag)
+
+    @Query("DELETE FROM message_tags WHERE messageId = :messageId AND isMms = :isMms AND tagId = :tagId")
+    abstract fun removeMessageTag(messageId: Long, isMms: Boolean, tagId: Long)
+
+    @Query("SELECT * FROM message_tags WHERE tagId = :tagId ORDER BY date DESC")
+    abstract fun messagesWithTagFlow(tagId: Long): Flow<List<MessageTag>>
+
+    // Reminders. Blocking: also used from alarm receivers.
+    @Query("SELECT * FROM reminders ORDER BY done, at")
+    abstract fun remindersFlow(): Flow<List<Reminder>>
+
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    abstract fun reminderSync(id: Long): Reminder?
+
+    @Query("SELECT * FROM reminders WHERE done = 0")
+    abstract fun pendingReminders(): List<Reminder>
+
+    @Query("SELECT * FROM reminders")
+    abstract fun allReminders(): List<Reminder>
+
+    @Upsert
+    abstract fun upsertReminder(reminder: Reminder): Long
+
+    @Query("DELETE FROM reminders WHERE id = :id")
+    abstract fun deleteReminder(id: Long)
+
+    @Query("DELETE FROM reminders WHERE done = 1")
+    abstract fun clearDoneReminders()
+
     // Templates
     @Query("SELECT * FROM templates ORDER BY name COLLATE NOCASE")
     abstract fun templatesFlow(): Flow<List<MessageTemplate>>

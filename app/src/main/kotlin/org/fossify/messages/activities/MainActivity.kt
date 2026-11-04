@@ -77,9 +77,11 @@ import org.fossify.messages.models.Message
 import org.fossify.messages.models.SearchResult
 import org.fossify.messages.backup.BackupActivity
 import org.fossify.messages.folders.FoldersActivity
+import org.fossify.messages.reminders.RemindersActivity
 import org.fossify.messages.scheduled.data.AppDatabase
 import org.fossify.messages.scheduled.data.Folder
 import org.fossify.messages.scheduled.ui.ScheduledTextsActivity
+import org.fossify.messages.tags.TagsActivity
 import org.fossify.messages.templates.TemplatesActivity
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
@@ -197,6 +199,8 @@ class MainActivity : SimpleActivity() {
         binding.mainMenu.requireToolbar().setOnMenuItemClickListener { menuItem ->
             when (menuItem.itemId) {
                 R.id.show_scheduled_texts -> launchScheduledTexts()
+                R.id.show_tags -> startActivity(Intent(applicationContext, TagsActivity::class.java))
+                R.id.show_reminders -> startActivity(Intent(applicationContext, RemindersActivity::class.java))
                 R.id.show_folders -> startActivity(Intent(applicationContext, FoldersActivity::class.java))
                 R.id.show_templates -> startActivity(Intent(applicationContext, TemplatesActivity::class.java))
                 R.id.show_backup -> startActivity(Intent(applicationContext, BackupActivity::class.java))
@@ -637,7 +641,12 @@ class MainActivity : SimpleActivity() {
 
         lastSearchedText = text
         binding.searchPlaceholder2.beGoneIf(text.length >= 2)
-        if (text.length >= 2) {
+        if (text.length >= 2 && text.startsWith("#")) {
+            ensureBackgroundThread {
+                val results = tagSearchResults(text.drop(1).trim())
+                if (text == lastSearchedText) renderSearchResults(results, "")
+            }
+        } else if (text.length >= 2) {
             ensureBackgroundThread {
                 val searchQuery = "%$text%"
                 val messages = messagesDB.getMessagesWithText(searchQuery)
@@ -700,6 +709,32 @@ class MainActivity : SimpleActivity() {
             searchResults.add(searchResult)
         }
 
+        renderSearchResults(searchResults, searchedText)
+    }
+
+    /** "#name" in the search box: conversations and messages carrying a tag whose name contains it. */
+    private fun tagSearchResults(query: String): ArrayList<SearchResult> {
+        val dao = AppDatabase.get(this).dao()
+        val tagIds = dao.tagsSync().filter { it.name.contains(query, ignoreCase = true) }.map { it.id }.toSet()
+        val results = ArrayList<SearchResult>()
+        if (tagIds.isEmpty()) return results
+        fun date(seconds: Int) = (seconds * 1000L).formatDateOrTime(this, hideTimeOnOtherDays = true, showCurrentYear = true)
+
+        val threadIds = tagIds.flatMap { dao.threadsWithTag(it) }.distinct()
+        threadIds.mapNotNull { conversationsDB.getConversationWithThreadId(it) }
+            .sortedByDescending { it.date }
+            .forEach { c -> results.add(SearchResult(-1, c.title, c.phoneNumber, date(c.date), c.threadId, c.photoUri)) }
+
+        tagIds.flatMap { dao.messagesWithTag(it) }.distinctBy { it.messageId to it.isMms }
+            .sortedByDescending { it.date }
+            .forEach { m ->
+                val c = conversationsDB.getConversationWithThreadId(m.threadId)
+                results.add(SearchResult(m.messageId, c?.title.orEmpty(), m.body, date(m.date), m.threadId, c?.photoUri.orEmpty()))
+            }
+        return results
+    }
+
+    private fun renderSearchResults(searchResults: ArrayList<SearchResult>, searchedText: String) {
         runOnUiThread {
             binding.searchResultsList.beVisibleIf(searchResults.isNotEmpty())
             binding.searchPlaceholder.beVisibleIf(searchResults.isEmpty())

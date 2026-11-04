@@ -7,6 +7,7 @@ import org.fossify.messages.scheduled.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.fossify.messages.reminders.Reminders
 
 /** Fires at send time: queues the send job and sets the next alarm. */
 class AlarmReceiver : BroadcastReceiver() {
@@ -44,6 +45,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 Schedules.rescheduleAll(context)
+                Reminders.rescheduleAll(context)
                 ActivityLog.add(context, null, ActivityLog.INFO, "Alarms restored ($reason)")
             } finally {
                 pending.finish()

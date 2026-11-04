@@ -28,6 +28,8 @@ import org.fossify.messages.extensions.updateConversationArchivedStatus
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.messaging.isShortCodeWithLetters
 import org.fossify.messages.models.Conversation
+import org.fossify.messages.reminders.RemindersActivity
+import org.fossify.messages.tags.TagPicker
 import org.fossify.messages.scheduled.data.AppDatabase
 import org.fossify.messages.scheduled.data.ThreadFolder
 
@@ -60,6 +62,7 @@ class ConversationsAdapter(
             findItem(R.id.cab_rename_conversation).isVisible =
                 isSingleSelection && isGroupConversation
             findItem(R.id.cab_conversation_details).isVisible = isSingleSelection
+            findItem(R.id.cab_remind_me).isVisible = isSingleSelection
             findItem(R.id.cab_mark_as_read).isVisible = selectedItems.any { !it.read }
             findItem(R.id.cab_mark_as_unread).isVisible = selectedItems.any { it.read }
             findItem(R.id.cab_archive).isVisible = archiveAvailable
@@ -90,6 +93,13 @@ class ConversationsAdapter(
             R.id.cab_unpin_conversation -> pinConversation(false)
             R.id.cab_select_all -> selectAll()
             R.id.cab_move_to_folder -> moveToFolder()
+            R.id.cab_tag_conversation -> TagPicker.forConversations(activity, selectedItems.map { it.threadId }) {
+                activity.runOnUiThread { finishActMode() }
+            }
+            R.id.cab_remind_me -> selectedItems.first().let { conversation ->
+                activity.startActivity(RemindersActivity.newForConversation(activity, conversation.threadId, conversation.title))
+                finishActMode()
+            }
         }
     }
 

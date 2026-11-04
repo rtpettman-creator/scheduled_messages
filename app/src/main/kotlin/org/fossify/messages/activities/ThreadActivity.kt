@@ -196,6 +196,8 @@ import org.fossify.messages.models.ThreadItem.ThreadDateTime
 import org.fossify.messages.models.ThreadItem.ThreadError
 import org.fossify.messages.models.ThreadItem.ThreadSending
 import org.fossify.messages.models.ThreadItem.ThreadSent
+import org.fossify.messages.reminders.RemindersActivity
+import org.fossify.messages.tags.TagPicker
 import org.fossify.messages.templates.TemplatePicker
 import org.greenrobot.eventbus.EventBus
 import org.greenrobot.eventbus.Subscribe
@@ -365,6 +367,8 @@ class ThreadActivity : SimpleActivity() {
             findItem(R.id.rename_conversation).isVisible =
                 participants.size > 1 && conversation != null && !isRecycleBin
             findItem(R.id.conversation_details).isVisible = conversation != null && !isRecycleBin
+            findItem(R.id.remind_me).isVisible = !isRecycleBin
+            findItem(R.id.tag_conversation).isVisible = !isRecycleBin
             findItem(R.id.block_number).title =
                 getString(org.fossify.commons.R.string.block_number)
             findItem(R.id.block_number).isVisible = !isRecycleBin
@@ -397,6 +401,14 @@ class ThreadActivity : SimpleActivity() {
             R.id.unarchive -> unarchiveConversation()
             R.id.rename_conversation -> renameConversation()
             R.id.conversation_details -> launchConversationDetails(threadId)
+            R.id.tag_conversation -> TagPicker.forConversations(this, listOf(threadId))
+            R.id.remind_me -> startActivity(
+                RemindersActivity.newForConversation(
+                    this,
+                    threadId,
+                    conversation?.title ?: binding.threadToolbar.title?.toString().orEmpty(),
+                )
+            )
             R.id.add_number_to_contact -> addNumberToContact()
             R.id.copy_number -> copyNumberToClipboard()
             R.id.dial_number -> dialNumber()

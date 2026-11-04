@@ -261,6 +261,26 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".tags.TagsActivity"
+            android:exported="false"
+            android:label="@string/tags"
+            android:parentActivityName=".activities.MainActivity"
+            android:theme="@style/ScheduledTextsTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".reminders.RemindersActivity"
+            android:exported="false"
+            android:label="@string/reminders"
+            android:parentActivityName=".activities.MainActivity"
+            android:theme="@style/ScheduledTextsTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".reminders.ReminderReceiver"
+            android:exported="false" />
+
+        <activity
             android:name=".backup.BackupActivity"
             android:exported="false"
             android:label="@string/backup_restore"

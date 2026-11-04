@@ -11,9 +11,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         Source::class, RecipientGroup::class, Member::class, Schedule::class, LogEntry::class,
         SentTo::class, Folder::class, FolderRule::class, ThreadFolder::class,
-        MessageTemplate::class, TemplateValue::class, SentMessage::class,
+        MessageTemplate::class, TemplateValue::class, SentMessage::class, Reminder::class,
+        Tag::class, ConversationTag::class, MessageTag::class,
     ],
-    version = 7,
+    version = 9,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -130,13 +131,61 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds reply reminders and to-dos. */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `reminders` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`threadId` INTEGER, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`note` TEXT NOT NULL, " +
+                        "`at` INTEGER NOT NULL, " +
+                        "`done` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reminders_at` ON `reminders` (`at`)")
+            }
+        }
+
+        /** Adds tags for conversations and single messages. */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `tags` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_tags_name` ON `tags` (`name`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `conversation_tags` (" +
+                        "`threadId` INTEGER NOT NULL, " +
+                        "`tagId` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`threadId`, `tagId`), " +
+                        "FOREIGN KEY(`tagId`) REFERENCES `tags`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_conversation_tags_tagId` ON `conversation_tags` (`tagId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `message_tags` (" +
+                        "`messageId` INTEGER NOT NULL, " +
+                        "`isMms` INTEGER NOT NULL, " +
+                        "`tagId` INTEGER NOT NULL, " +
+                        "`threadId` INTEGER NOT NULL, " +
+                        "`body` TEXT NOT NULL, " +
+                        "`date` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`messageId`, `isMms`, `tagId`), " +
+                        "FOREIGN KEY(`tagId`) REFERENCES `tags`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_message_tags_tagId` ON `message_tags` (`tagId`)")
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "scheduled-texts.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { instance = it }
             }
     }
 }
