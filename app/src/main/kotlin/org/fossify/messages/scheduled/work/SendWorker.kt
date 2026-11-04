@@ -90,9 +90,11 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         for ((i, o) in outgoing.withIndex()) {
             val who = if (o.name.isBlank()) o.to else "${o.name} (${o.to})"
             try {
+                val sendStart = System.currentTimeMillis()
                 SmsSender.send(applicationContext, o.to, o.text)
                 sent++
                 delivered += o
+                SentTagger.tagEach(applicationContext, s.tag, listOf(o.to), o.text, sendStart)
                 log(s, ActivityLog.OK, if (fetched.perPerson) "Sent to $who:\n${o.text}" else "Sent to $who")
             } catch (e: SecurityException) {
                 return fail(s, "SMS permission not granted")
@@ -131,6 +133,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     private suspend fun sendGroup(s: Schedule, members: List<Outgoing>, text: String, test: Boolean): Result {
         val numbers = members.map { it.to }
+        val sendStart = System.currentTimeMillis()
         try {
             SmsSender.sendGroup(applicationContext, numbers, text)
         } catch (e: SecurityException) {
@@ -140,6 +143,7 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         ReplyTracker.recordSent(applicationContext, s.id, members)
         SentHistory.recordGroup(applicationContext, s, members, text, test)
+        SentTagger.tagGroup(applicationContext, s.tag, numbers, text, sendStart)
         val label = if (test) "Test group text sent" else "Group text sent"
         dao.setScheduleStatus(s.id, "$label ${stamp()} · ${numbers.size} numbers", true)
         log(s, ActivityLog.OK, "$label to ${numbers.size} numbers as one MMS · check the conversation for delivery")

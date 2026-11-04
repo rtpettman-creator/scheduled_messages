@@ -3,6 +3,7 @@ package org.fossify.messages.tags
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -50,7 +51,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.messages.activities.ThreadActivity
 import org.fossify.messages.extensions.conversationsDB
+import org.fossify.messages.extensions.deleteMessage
+import org.fossify.messages.extensions.updateLastConversationMessage
 import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
+import org.fossify.messages.helpers.refreshConversations
+import org.fossify.messages.helpers.refreshMessages
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_TITLE
 import org.fossify.messages.models.Conversation
@@ -166,6 +171,7 @@ private fun TagDetailScreen(tag: TagWithCounts, onBack: () -> Unit) {
     var name by remember { mutableStateOf(tag.name) }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDeleteMessages by remember { mutableStateOf(false) }
     val fmt = remember { DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a") }
 
     // Titles for tagged conversations and for the conversations tagged messages are in.
@@ -219,7 +225,14 @@ private fun TagDetailScreen(tag: TagWithCounts, onBack: () -> Unit) {
                 }
             }
             if (messages.isNotEmpty()) {
-                item { SectionLabel("Messages") }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Messages", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { confirmDeleteMessages = true }) {
+                            Text("Delete these messages", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
                 items(messages, key = { "m-${it.messageId}-${it.isMms}" }) { m ->
                     val title = conversations[m.threadId]?.title.orEmpty()
                     AppCard(onClick = { openThread(context, m.threadId, title, m.messageId) }) {
@@ -266,6 +279,39 @@ private fun TagDetailScreen(tag: TagWithCounts, onBack: () -> Unit) {
                 ) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmDeleteMessages) {
+        val count = messages.size
+        AlertDialog(
+            onDismissRequest = { confirmDeleteMessages = false },
+            title = { Text("Delete $count message(s)?") },
+            text = {
+                Text(
+                    "This permanently deletes every message tagged #$name from your phone. It can't be undone. " +
+                        "Tagged conversations and other messages in them are kept."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteMessages = false
+                    val toDelete = messages
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            toDelete.forEach { m ->
+                                context.deleteMessage(m.messageId, m.isMms)
+                                dao.removeMessageTag(m.messageId, m.isMms, tag.id)
+                            }
+                            context.updateLastConversationMessage(toDelete.map { it.threadId }.distinct())
+                        }
+                        refreshMessages()
+                        refreshConversations()
+                        Toast.makeText(context, "Deleted ${toDelete.size} message(s)", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteMessages = false }) { Text("Cancel") } },
         )
     }
 

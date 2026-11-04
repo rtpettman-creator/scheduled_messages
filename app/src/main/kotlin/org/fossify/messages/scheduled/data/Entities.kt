@@ -65,6 +65,8 @@ data class Schedule(
     val retryOffline: Boolean = true,
     /** true = one group MMS to the whole group, false = a separate text to each number. */
     val sendAsGroup: Boolean = false,
+    /** Tag name put on every text this schedule sends (created if needed); blank for none. */
+    val tag: String = "",
     val lastStatus: String? = null,
     val lastOk: Boolean = true,
 )

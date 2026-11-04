@@ -374,6 +374,24 @@ fun ScheduleEditScreen(vm: AppViewModel, id: Long, onDone: () -> Unit) {
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("Tag sent texts")
+                    OutlinedTextField(
+                        value = s.tag,
+                        onValueChange = { draft = s.copy(tag = it.removePrefix("#")) },
+                        placeholder = { Text("e.g. youth protection") },
+                        prefix = { Text("#") },
+                        supportingText = {
+                            Text(
+                                "Every text this schedule sends gets this tag, so you can find them under ⋮ → Tags " +
+                                    "or by typing #tag in search, and delete them together. Leave blank for none."
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 AppCard {
                     SwitchRow("Skip if the message is blank", "Leave the sheet cell empty to skip a week", s.skipIfBlank) {
                         draft = s.copy(skipIfBlank = it)
