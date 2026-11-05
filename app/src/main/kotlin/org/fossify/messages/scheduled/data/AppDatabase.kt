@@ -12,9 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Source::class, RecipientGroup::class, Member::class, Schedule::class, LogEntry::class,
         SentTo::class, Folder::class, FolderRule::class, ThreadFolder::class,
         MessageTemplate::class, TemplateValue::class, SentMessage::class, Reminder::class,
-        Tag::class, ConversationTag::class, MessageTag::class,
+        Tag::class, ConversationTag::class, MessageTag::class, AutoReply::class, AutoReplySent::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -186,13 +186,41 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds auto-reply rules and their per-person cooldown. */
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `auto_replies` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL, " +
+                        "`enabled` INTEGER NOT NULL, " +
+                        "`matchKind` TEXT NOT NULL, " +
+                        "`pattern` TEXT NOT NULL, " +
+                        "`daysMask` INTEGER NOT NULL, " +
+                        "`startMinute` INTEGER NOT NULL, " +
+                        "`endMinute` INTEGER NOT NULL, " +
+                        "`reply` TEXT NOT NULL, " +
+                        "`cooldownMinutes` INTEGER NOT NULL, " +
+                        "`contactsOnly` INTEGER NOT NULL, " +
+                        "`position` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `auto_reply_sent` (" +
+                        "`ruleId` INTEGER NOT NULL, " +
+                        "`number` TEXT NOT NULL, " +
+                        "`at` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`ruleId`, `number`))"
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
                     "scheduled-texts.db",
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { instance = it }
             }
     }
 }

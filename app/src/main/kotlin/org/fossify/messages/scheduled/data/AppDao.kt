@@ -226,6 +226,28 @@ abstract class AppDao {
     @Query("SELECT * FROM message_tags WHERE tagId = :tagId ORDER BY date DESC")
     abstract fun messagesWithTagFlow(tagId: Long): Flow<List<MessageTag>>
 
+    // Auto-replies. Blocking: checked from the SMS receivers.
+    @Query("SELECT * FROM auto_replies ORDER BY position, id")
+    abstract fun autoRepliesFlow(): Flow<List<AutoReply>>
+
+    @Query("SELECT * FROM auto_replies WHERE enabled = 1 ORDER BY position, id")
+    abstract fun enabledAutoReplies(): List<AutoReply>
+
+    @Query("SELECT COALESCE(MAX(position), 0) FROM auto_replies")
+    abstract fun maxAutoReplyPosition(): Int
+
+    @Upsert
+    abstract fun upsertAutoReply(rule: AutoReply): Long
+
+    @Query("DELETE FROM auto_replies WHERE id = :id")
+    abstract fun deleteAutoReply(id: Long)
+
+    @Query("SELECT at FROM auto_reply_sent WHERE ruleId = :ruleId AND number = :number")
+    abstract fun lastAutoReply(ruleId: Long, number: String): Long?
+
+    @Upsert
+    abstract fun setAutoReplySent(row: AutoReplySent)
+
     // Reminders. Blocking: also used from alarm receivers.
     @Query("SELECT * FROM reminders ORDER BY done, at")
     abstract fun remindersFlow(): Flow<List<Reminder>>

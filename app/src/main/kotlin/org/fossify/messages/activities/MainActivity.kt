@@ -72,6 +72,7 @@ import org.fossify.messages.models.Events
 import org.fossify.messages.models.Message
 import org.fossify.messages.models.SearchResult
 import org.fossify.messages.about.AboutActivity
+import org.fossify.messages.autoreply.AutoRepliesActivity
 import org.fossify.messages.backup.BackupActivity
 import org.fossify.messages.folders.FoldersActivity
 import org.fossify.messages.reminders.RemindersActivity
@@ -198,6 +199,7 @@ class MainActivity : SimpleActivity() {
                 R.id.show_scheduled_texts -> launchScheduledTexts()
                 R.id.show_tags -> startActivity(Intent(applicationContext, TagsActivity::class.java))
                 R.id.show_reminders -> startActivity(Intent(applicationContext, RemindersActivity::class.java))
+                R.id.show_auto_replies -> startActivity(Intent(applicationContext, AutoRepliesActivity::class.java))
                 R.id.show_folders -> startActivity(Intent(applicationContext, FoldersActivity::class.java))
                 R.id.show_templates -> startActivity(Intent(applicationContext, TemplatesActivity::class.java))
                 R.id.show_backup -> startActivity(Intent(applicationContext, BackupActivity::class.java))

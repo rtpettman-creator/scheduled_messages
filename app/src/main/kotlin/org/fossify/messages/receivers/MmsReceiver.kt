@@ -83,7 +83,9 @@ class MmsReceiver : MmsReceivedReceiver() {
             context.getNameFromAddress(address, it)
         }
 
-        val notify = IncomingTexts.onReceived(context, mms.threadId, address, senderName, mms.body)
+        val notify = IncomingTexts.onReceived(
+            context, mms.threadId, address, senderName, mms.body, isGroup = mms.participants.size > 1
+        )
         if (notify) {
             context.showReceivedMessageNotification(
                 messageId = mms.id,

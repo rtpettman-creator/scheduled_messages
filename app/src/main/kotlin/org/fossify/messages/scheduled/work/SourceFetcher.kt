@@ -9,12 +9,21 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** One text to send: who it goes to and what it says. */
+/**
+ * One text to send: who it goes to and what it says. When [group] has two or more numbers the
+ * text goes to all of them as one group MMS, and [to] is just those numbers joined for display.
+ */
 data class Outgoing(
     val to: String,
     val name: String,
     val text: String,
-)
+    val group: List<String> = emptyList(),
+) {
+    val isGroup get() = group.size > 1
+
+    /** One entry per number, for things tracked per person (reply logging). */
+    fun perNumber(): List<Outgoing> = if (isGroup) group.map { Outgoing(it, name, text) } else listOf(this)
+}
 
 /**
  * A source returns either one [message] for the schedule's group, or (when [perPerson])
@@ -74,11 +83,22 @@ object SourceFetcher {
             if (json.has("error")) return@withContext FetchResult(false, "", json.optString("error"), ms)
 
             // Per-person list: { "messages": [ { "to": "...", "name": "...", "text": "..." }, ... ] }
+            // "to" may also be a list of numbers, which sends that entry as one group text.
             val list = json.optJSONArray("messages")
             if (list != null) {
                 val items = (0 until list.length()).mapNotNull { i ->
                     list.optJSONObject(i)?.let { o ->
-                        Outgoing(o.optString("to").trim(), o.optString("name").trim(), o.optString("text").trim())
+                        val name = o.optString("name").trim()
+                        val text = o.optString("text").trim()
+                        val numbers = o.optJSONArray("to")
+                            ?.let { a -> (0 until a.length()).map { a.optString(it).trim() } }
+                            ?.filter { it.any(Char::isDigit) }
+                            ?.distinct()
+                        when {
+                            numbers == null -> Outgoing(o.optString("to").trim(), name, text)
+                            numbers.size == 1 -> Outgoing(numbers[0], name, text)
+                            else -> Outgoing(numbers.joinToString(", "), name, text, group = numbers)
+                        }
                     }
                 }.filter { it.to.any(Char::isDigit) && it.text.isNotBlank() }
                 return@withContext FetchResult(true, "", "$code OK", ms, items, perPerson = true)

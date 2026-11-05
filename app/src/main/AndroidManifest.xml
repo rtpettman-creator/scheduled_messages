@@ -261,6 +261,14 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".autoreply.AutoRepliesActivity"
+            android:exported="false"
+            android:label="@string/auto_replies"
+            android:parentActivityName=".activities.MainActivity"
+            android:theme="@style/ScheduledTextsTheme"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".about.AboutActivity"
             android:exported="false"
             android:label="@string/about"

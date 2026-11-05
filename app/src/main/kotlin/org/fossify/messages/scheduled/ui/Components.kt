@@ -275,8 +275,9 @@ fun OutgoingPreview(items: List<Outgoing>, max: Int = 5) {
         return
     }
     items.take(max).forEach { o ->
+        val who = if (o.name.isBlank()) o.to else "${o.name} · ${o.to}"
         Text(
-            if (o.name.isBlank()) o.to else "${o.name} · ${o.to}",
+            if (o.isGroup) "Group text (${o.group.size}): $who" else who,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
         )

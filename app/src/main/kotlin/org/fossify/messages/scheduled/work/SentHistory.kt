@@ -21,13 +21,13 @@ object SentHistory {
             )
         })
 
-    /** One group MMS: one row listing everyone. */
-    fun recordGroup(context: Context, s: Schedule, members: List<Outgoing>, text: String, test: Boolean) =
+    /** One group MMS: one row listing everyone, or titled [label] when the source named the group. */
+    fun recordGroup(context: Context, s: Schedule, members: List<Outgoing>, text: String, test: Boolean, label: String = "") =
         save(context, listOf(
             SentMessage(
                 scheduleId = s.id,
                 scheduleName = s.name,
-                recipients = members.joinToString(", ") { it.name.ifBlank { it.to } },
+                recipients = label.ifBlank { members.joinToString(", ") { it.name.ifBlank { it.to } } },
                 numbers = members.joinToString(",") { it.to },
                 text = text,
                 isGroup = true,

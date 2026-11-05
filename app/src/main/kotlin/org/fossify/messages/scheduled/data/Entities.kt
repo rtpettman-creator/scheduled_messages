@@ -132,6 +132,38 @@ data class Reminder(
     val done: Boolean = false,
 )
 
+/**
+ * Replies automatically to incoming texts that match. [daysMask] uses the schedule bit order
+ * (bit 0 = Sunday). [startMinute]/[endMinute] are minutes after midnight; -1 for both means all
+ * day, and an end before the start means overnight (e.g. 22:00 to 07:00).
+ */
+@Entity(tableName = "auto_replies")
+data class AutoReply(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "",
+    val enabled: Boolean = true,
+    /** One of AutoReplies.MATCH_* */
+    val matchKind: String = "contains",
+    val pattern: String = "",
+    val daysMask: Int = 0b1111111,
+    val startMinute: Int = -1,
+    val endMinute: Int = -1,
+    val reply: String = "",
+    /** Reply to the same person under this rule at most once per this many minutes. */
+    val cooldownMinutes: Int = 60,
+    val contactsOnly: Boolean = false,
+    /** Rules are checked in this order; the first match replies. */
+    val position: Int = 0,
+)
+
+/** When a rule last replied to a number, for the cooldown. [number] is the last 10 digits. */
+@Entity(tableName = "auto_reply_sent", primaryKeys = ["ruleId", "number"])
+data class AutoReplySent(
+    val ruleId: Long,
+    val number: String,
+    val at: Long,
+)
+
 /** A label you can put on conversations and on single messages, then search by. */
 @Entity(tableName = "tags", indices = [Index("name", unique = true)])
 data class Tag(

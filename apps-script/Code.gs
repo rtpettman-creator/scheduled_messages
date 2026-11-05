@@ -12,7 +12,18 @@
  *      so the /exec URL stays the same.
  *
  * The app calls:  <exec URL>?fn=<name>&token=<secret>[&any=extra&params=...]
- * and expects JSON: { "message": "..." }  (blank message or "send": false = skip)
+ * and expects JSON in one of two shapes:
+ *
+ *   One message for the schedule's recipient group:
+ *     { "message": "..." }              (blank message or "send": false = skip)
+ *
+ *   Each entry decides who gets what (the schedule's group is not used):
+ *     { "messages": [
+ *         { "to": "+15551234567", "name": "Rachel", "text": "..." },          // separate SMS
+ *         { "to": ["+15551234567", "+15557654321"], "name": "Bishopric",     // one group MMS
+ *           "text": "..." }
+ *     ] }
+ *     An empty "messages" list means nothing to send this time.
  */
 
 /** Only functions listed here can be called from the URL. */

@@ -91,11 +91,18 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val who = if (o.name.isBlank()) o.to else "${o.name} (${o.to})"
             try {
                 val sendStart = System.currentTimeMillis()
-                SmsSender.send(applicationContext, o.to, o.text)
+                if (o.isGroup) {
+                    // A source entry whose "to" was a list: one group MMS to all of them.
+                    SmsSender.sendGroup(applicationContext, o.group, o.text)
+                    SentTagger.tagGroup(applicationContext, s.tag, o.group, o.text, sendStart)
+                } else {
+                    SmsSender.send(applicationContext, o.to, o.text)
+                    SentTagger.tagEach(applicationContext, s.tag, listOf(o.to), o.text, sendStart)
+                }
                 sent++
                 delivered += o
-                SentTagger.tagEach(applicationContext, s.tag, listOf(o.to), o.text, sendStart)
-                log(s, ActivityLog.OK, if (fetched.perPerson) "Sent to $who:\n${o.text}" else "Sent to $who")
+                val kindOfSend = if (o.isGroup) "Group text sent to" else "Sent to"
+                log(s, ActivityLog.OK, if (fetched.perPerson) "$kindOfSend $who:\n${o.text}" else "Sent to $who")
             } catch (e: SecurityException) {
                 return fail(s, "SMS permission not granted")
             } catch (e: Exception) {
@@ -103,8 +110,12 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             if (i < outgoing.lastIndex) delay(SEND_GAP_MS)
         }
-        ReplyTracker.recordSent(applicationContext, s.id, delivered)
-        SentHistory.recordEach(applicationContext, s, delivered, test)
+        ReplyTracker.recordSent(applicationContext, s.id, delivered.flatMap { it.perNumber() })
+        SentHistory.recordEach(applicationContext, s, delivered.filter { !it.isGroup }, test)
+        delivered.filter { it.isGroup }.forEach { g ->
+            val members = g.group.map { Outgoing(it, "", g.text) }
+            SentHistory.recordGroup(applicationContext, s, members, g.text, test, label = g.name)
+        }
 
         val label = if (test) "Test sent" else "Sent"
         val noun = if (fetched.perPerson) "people" else "numbers"

@@ -11,6 +11,7 @@
     <string name="templates">Templates</string>
     <string name="backup_restore">Backup &amp; restore</string>
     <string name="remind_me">Remind me</string>
+    <string name="auto_replies">Auto-replies</string>
     <string name="tag">Tag…</string>
     <string name="tags">Tags</string>
     <string name="reminders">Reminders</string>
