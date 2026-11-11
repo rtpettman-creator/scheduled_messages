@@ -106,6 +106,8 @@ private fun TagListScreen(onBack: () -> Unit, onOpen: (TagWithCounts) -> Unit) {
     val dao = remember { AppDatabase.get(context).dao() }
     val tags by dao.tagsWithCountsFlow().collectAsStateWithLifecycle(emptyList())
     var query by rememberSaveable { mutableStateOf("") }
+    // Drop tags on messages or conversations that have since been deleted; the counts update live.
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { TagCleanup.prune(context) } }
     val shown = tags.filter { it.name.contains(query.trim().removePrefix("#"), ignoreCase = true) }
 
     Scaffold(

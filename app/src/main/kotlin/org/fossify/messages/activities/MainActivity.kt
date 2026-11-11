@@ -703,7 +703,8 @@ class MainActivity : SimpleActivity() {
                 snippet = message.body,
                 date = date,
                 threadId = message.threadId,
-                photoUri = message.senderPhotoUri
+                photoUri = message.senderPhotoUri,
+                isMms = message.isMMS,
             )
             searchResults.add(searchResult)
         }
@@ -728,7 +729,9 @@ class MainActivity : SimpleActivity() {
             .sortedByDescending { it.date }
             .forEach { m ->
                 val c = conversationsDB.getConversationWithThreadId(m.threadId)
-                results.add(SearchResult(m.messageId, c?.title.orEmpty(), m.body, date(m.date), m.threadId, c?.photoUri.orEmpty()))
+                results.add(
+                    SearchResult(m.messageId, c?.title.orEmpty(), m.body, date(m.date), m.threadId, c?.photoUri.orEmpty(), m.isMms)
+                )
             }
         return results
     }
@@ -740,7 +743,10 @@ class MainActivity : SimpleActivity() {
 
             val currAdapter = binding.searchResultsList.adapter
             if (currAdapter == null) {
-                SearchResultsAdapter(this, searchResults, binding.searchResultsList, searchedText) {
+                SearchResultsAdapter(
+                    this, searchResults, binding.searchResultsList, searchedText,
+                    onDeleted = { searchTextChanged(lastSearchedText, forceUpdate = true) },
+                ) {
                     hideKeyboard()
                     Intent(this, ThreadActivity::class.java).apply {
                         putExtra(THREAD_ID, (it as SearchResult).threadId)

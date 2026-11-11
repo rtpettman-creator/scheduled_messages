@@ -53,7 +53,8 @@ interface MessagesDao {
     @Query("SELECT COUNT(*) FROM recycle_bin_messages")
     fun getArchivedCount(): Int
 
-    @Query("SELECT * FROM messages WHERE body LIKE :text")
+    // Leaves out messages in the recycle bin, so deleted ones don't show up in search.
+    @Query("SELECT * FROM messages WHERE body LIKE :text AND id NOT IN (SELECT id FROM recycle_bin_messages)")
     fun getMessagesWithText(text: String): List<Message>
 
     @Query("UPDATE messages SET read = 1 WHERE id = :id")

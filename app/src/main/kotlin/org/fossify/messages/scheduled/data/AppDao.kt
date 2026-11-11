@@ -172,6 +172,9 @@ abstract class AppDao {
     )
     abstract fun searchSent(q: String): Flow<List<SentMessage>>
 
+    @Query("DELETE FROM sent_messages WHERE id IN (:ids)")
+    abstract fun deleteSent(ids: List<Long>)
+
     // Tags. Blocking calls are used from the View-based screens on a background thread.
     @Query(
         "SELECT t.id, t.name, " +
@@ -225,6 +228,22 @@ abstract class AppDao {
 
     @Query("SELECT * FROM message_tags WHERE tagId = :tagId ORDER BY date DESC")
     abstract fun messagesWithTagFlow(tagId: Long): Flow<List<MessageTag>>
+
+    // Cleanup when messages or conversations are deleted
+    @Query("DELETE FROM message_tags WHERE messageId = :messageId AND isMms = :isMms")
+    abstract fun removeTagsForMessage(messageId: Long, isMms: Boolean)
+
+    @Query("DELETE FROM message_tags WHERE threadId = :threadId")
+    abstract fun removeMessageTagsInThread(threadId: Long)
+
+    @Query("DELETE FROM conversation_tags WHERE threadId = :threadId")
+    abstract fun removeConversationTags(threadId: Long)
+
+    @Query("SELECT DISTINCT threadId FROM conversation_tags")
+    abstract fun taggedThreadIds(): List<Long>
+
+    @Query("SELECT * FROM message_tags")
+    abstract fun allMessageTags(): List<MessageTag>
 
     // Auto-replies. Blocking: checked from the SMS receivers.
     @Query("SELECT * FROM auto_replies ORDER BY position, id")
