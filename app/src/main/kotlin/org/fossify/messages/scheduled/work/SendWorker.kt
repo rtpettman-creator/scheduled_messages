@@ -1,5 +1,6 @@
 package org.fossify.messages.scheduled.work
 
+import org.fossify.messages.scheduled.ui.offlineReason
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -40,7 +41,8 @@ class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         } catch (e: IOException) {
             dao.setSourceStatus(source.id, "Network error · ${stamp()}", false)
             return if (s.retryOffline && !test && runAttemptCount < MAX_ATTEMPTS) {
-                log(s, ActivityLog.ERROR, "Couldn't reach ${source.name} (${e.javaClass.simpleName}) · will retry")
+                val why = offlineReason(applicationContext) ?: e.javaClass.simpleName
+                log(s, ActivityLog.ERROR, "Couldn't reach ${source.name} ($why) · will retry")
                 Result.retry()
             } else {
                 fail(s, "Couldn't reach the source · ${stamp()}")

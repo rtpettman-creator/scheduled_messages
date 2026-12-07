@@ -1,10 +1,13 @@
 package org.fossify.messages.autoreply
 
+import android.Manifest
 import android.app.TimePickerDialog
 import android.os.Bundle
 import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -28,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
@@ -48,7 +52,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,8 +68,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fossify.messages.folders.FolderRules
@@ -76,6 +84,10 @@ import org.fossify.messages.scheduled.ui.ScreenHeader
 import org.fossify.messages.scheduled.ui.SectionLabel
 import org.fossify.messages.scheduled.ui.SwitchRow
 import org.fossify.messages.scheduled.ui.theme.AppTheme
+import org.fossify.messages.scheduled.ui.PickPhone
+import org.fossify.messages.scheduled.ui.readPhone
+import org.fossify.messages.scheduled.work.ReplyTracker
+import java.util.Date
 
 /** Rules that reply automatically to matching texts, optionally only at certain times. */
 class AutoRepliesActivity : ComponentActivity() {
@@ -104,6 +116,8 @@ private fun AutoReplyListScreen(onBack: () -> Unit, onOpen: (AutoReply) -> Unit)
     val dao = remember { AppDatabase.get(context).dao() }
     val rules by dao.autoRepliesFlow().collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
+    // Re-register detection whenever the rules change (also covers toggling a rule on or off).
+    LaunchedEffect(rules) { Driving.syncAsync(context) }
 
     fun move(index: Int, by: Int) = scope.launch(Dispatchers.IO) {
         val list = rules.toMutableList()
@@ -141,6 +155,12 @@ private fun AutoReplyListScreen(onBack: () -> Unit, onOpen: (AutoReply) -> Unit)
                     "Reply automatically when a text matches. Checked top to bottom; the first match replies. " +
                         "Group texts, short codes and business senders never get an auto-reply.",
                 )
+            }
+            if (rules.any { it.enabled && (it.whileDriving || it.notDriving) }) {
+                item { DrivingStatusCard() }
+            }
+            if (rules.any { it.enabled && (it.awayFromHome || AutoReplies.mentionsPlace(it)) }) {
+                item { LocationCard() }
             }
             if (rules.isEmpty()) {
                 item {
@@ -188,11 +208,157 @@ private fun AutoReplyListScreen(onBack: () -> Unit, onOpen: (AutoReply) -> Unit)
     }
 }
 
+/** Whether you count as driving right now, with a short test mode and a permission check. */
+@Composable
+private fun DrivingStatusCard() {
+    val context = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    // Refresh every few seconds so a detected drive or an ending test shows up.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            tick++
+        }
+    }
+    val permitted = remember(tick) { Driving.hasPermission(context) }
+    val since = remember(tick) { Driving.drivingSince(context) }
+    val testing = remember(tick) { Driving.isTesting(context) }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        Driving.syncAsync(context)
+        tick++
+    }
+
+    AppCard {
+        Text("Driving detection", style = MaterialTheme.typography.titleSmall)
+        when {
+            !permitted -> {
+                Text(
+                    "Needs the Physical activity permission to tell when you're driving.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Button(onClick = { askPermission.launch(Manifest.permission.ACTIVITY_RECOGNITION) }) { Text("Allow") }
+            }
+            since != null -> Text(
+                (if (testing) "Testing: counting as driving until " else "Driving since ") +
+                    DateFormat.getTimeFormat(context).format(Date(if (testing) since + Driving.TEST_MS else since)),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            else -> Text(
+                "Not driving. It can take a minute or two of driving before it's detected.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (permitted) {
+            OutlinedButton(onClick = {
+                if (testing) Driving.stopTest(context) else Driving.startTest(context)
+                tick++
+            }) { Text(if (testing) "Stop test" else "Test: pretend I'm driving for 10 min") }
+        }
+    }
+}
+
+/** Location permission, the Home spot, the Google Maps key, and a "Where am I?" test. */
+@Composable
+private fun LocationCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tick by remember { mutableIntStateOf(0) }
+    val fine = remember(tick) { Whereabouts.hasLocationPermission(context) }
+    val always = remember(tick) { Whereabouts.hasBackgroundPermission(context) }
+    val home = remember(tick) { Whereabouts.home(context) }
+    var apiKey by remember { mutableStateOf(Whereabouts.apiKey(context)) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val askFine = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val askAlways = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    // Coming back from the system settings page: re-check the permission.
+    LifecycleResumeEffect(Unit) {
+        tick++
+        onPauseOrDispose { }
+    }
+
+    AppCard {
+        Text("Location replies", style = MaterialTheme.typography.titleSmall)
+        when {
+            !fine -> {
+                Text("Needs your location to tell where you are.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Button(onClick = { askFine.launch(Manifest.permission.ACCESS_FINE_LOCATION) }) { Text("Allow location") }
+            }
+            !always -> {
+                Text(
+                    "Replies are sent while the app is closed, so set location to \"Allow all the time\".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Button(onClick = { askAlways.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }) { Text("Allow all the time") }
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text(
+            if (home == null) "Home isn't set yet. Set it while you're at home."
+            else "Home is set (anywhere within ${Whereabouts.HOME_RADIUS_M.toInt()} m counts as home).",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (home == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = fine && busy == null, onClick = {
+                busy = "Finding you…"
+                scope.launch {
+                    val at = Whereabouts.currentLocation(context)
+                    if (at != null) Whereabouts.setHome(context, at)
+                    result = if (at != null) "Home set to where you are now." else "Couldn't get your location."
+                    busy = null
+                    tick++
+                }
+            }) { Text("I'm home now") }
+            if (home != null) {
+                TextButton(onClick = { Whereabouts.setHome(context, null); tick++ }) { Text("Clear") }
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        OutlinedTextField(
+            value = apiKey,
+            onValueChange = { apiKey = it; Whereabouts.setApiKey(context, it) },
+            label = { Text("Google Maps API key (optional)") },
+            supportingText = {
+                Text("Places are looked up on OpenStreetMap (free). If it finds nothing, Google Maps is tried when a key is set, then the street address.")
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(enabled = fine && busy == null, onClick = {
+            busy = "Looking…"
+            scope.launch {
+                result = withContext(Dispatchers.IO) {
+                    Whereabouts.lastError = null
+                    val at = Whereabouts.currentLocation(context) ?: return@withContext "Couldn't get your location."
+                    val place = Whereabouts.describe(context, at)
+                    buildString {
+                        append(if (place != null) "{place} = $place  (from ${Whereabouts.lastSource})" else "Couldn't tell where you are.")
+                        if (Whereabouts.isHome(context, at)) append("\nYou're home, so away-from-home replies won't send.")
+                        append("\n(±${at.accuracy.toInt()} m)")
+                        Whereabouts.lastError?.let { append("\nLookup error: $it") }
+                    }
+                }
+                busy = null
+            }
+        }) { Text("Where am I?") }
+        (busy ?: result)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
 private val MATCH_KINDS = listOf(
     AutoReplies.MATCH_ANY to "Any text (away message)",
     AutoReplies.MATCH_CONTAINS to "Text contains a word or phrase",
     AutoReplies.MATCH_REGEX to "Text matches a regular expression",
 )
+
+private val DELAYS = listOf(0 to "Right away", 1 to "1 minute", 2 to "2 minutes")
 
 private val COOLDOWNS = listOf(15 to "15 minutes", 60 to "1 hour", 240 to "4 hours", 1440 to "1 day")
 
@@ -207,6 +373,16 @@ private fun AutoReplyEditScreen(rule: AutoReply, onDone: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     val regexError = r.matchKind == AutoReplies.MATCH_REGEX && r.pattern.isNotBlank() && FolderRules.compile(r.pattern) == null
     val allDay = r.startMinute < 0
+    var permitted by remember { mutableStateOf(Driving.hasPermission(context)) }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permitted = it }
+    val pickPerson = rememberLauncherForActivityResult(PickPhone()) { uri ->
+        val m = uri?.let { readPhone(context, it) } ?: return@rememberLauncherForActivityResult
+        val key = ReplyTracker.key(m.number)
+        if (key.isNotEmpty() && AutoReplies.people(r).none { ReplyTracker.key(it.first) == key }) {
+            val line = "${m.number.trim()}|${m.name.replace('\n', ' ').trim()}"
+            r = r.copy(fromPeople = (r.fromPeople.lines().filter { it.isNotBlank() } + line).joinToString("\n"))
+        }
+    }
 
     fun pickTime(initial: Int, onPicked: (Int) -> Unit) {
         val start = if (initial >= 0) initial else 22 * 60
@@ -344,9 +520,60 @@ private fun AutoReplyEditScreen(rule: AutoReply, onDone: () -> Unit) {
                 onValueChange = { r = r.copy(reply = it); error = null },
                 label = { Text("Reply") },
                 placeholder = { Text("Hi {first_name}, I'm away right now and will reply soon.") },
-                supportingText = { Text("{first_name}, {last_name} and {name} are filled from the sender's contact.") },
+                supportingText = {
+                    Text(
+                        "{first_name}, {last_name} and {name} are filled from the sender's contact. " +
+                            "{place} is where you are, e.g. \"I'm at {place}\" → \"I'm at The Home Depot\"."
+                    )
+                },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
             )
+
+            Column {
+                SectionLabel("Only for these people")
+                val people = AutoReplies.people(r)
+                if (people.isEmpty()) {
+                    Text(
+                        "Everyone (add people to limit this auto-reply to them)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                people.forEach { (number, name) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(name.ifBlank { number })
+                            if (name.isNotBlank()) {
+                                Text(number, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        IconButton(onClick = {
+                            r = r.copy(fromPeople = r.fromPeople.lines().filter { it.substringBefore('|') != number }.joinToString("\n"))
+                        }) { Icon(Icons.Filled.Close, contentDescription = "Remove ${name.ifBlank { number }}") }
+                    }
+                }
+                OutlinedButton(onClick = { pickPerson.launch(Unit) }) { Text("Add person") }
+            }
+
+            Column {
+                SectionLabel("Wait before replying")
+                DELAYS.forEach { (minutes, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = r.delayMinutes == minutes, onClick = { r = r.copy(delayMinutes = minutes) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = r.delayMinutes == minutes, onClick = { r = r.copy(delayMinutes = minutes) })
+                        Text(label)
+                    }
+                }
+                Text(
+                    "Waiting a minute or two gives the phone time to work out where you are.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Column {
                 SectionLabel("Reply to the same person at most once every")
@@ -364,6 +591,39 @@ private fun AutoReplyEditScreen(rule: AutoReply, onDone: () -> Unit) {
             }
 
             AppCard {
+                SwitchRow(
+                    "Only while driving",
+                    "Reply only when the phone detects you're in a moving car (Google Play motion detection)",
+                    r.whileDriving,
+                ) { on ->
+                    r = r.copy(whileDriving = on, notDriving = if (on) false else r.notDriving)
+                    if (on && !Driving.hasPermission(context)) askPermission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow("Only when not driving", "Skip the reply if you're driving when it would send", r.notDriving) { on ->
+                    r = r.copy(notDriving = on, whileDriving = if (on) false else r.whileDriving)
+                    if (on && !Driving.hasPermission(context)) askPermission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                }
+                if ((r.whileDriving || r.notDriving) && !permitted) {
+                    Text(
+                        "Needs the Physical activity permission to tell when you're driving.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SwitchRow("Only when I'm away from home", "Skip the reply if you're at your Home spot", r.awayFromHome) {
+                    r = r.copy(awayFromHome = it)
+                }
+                if (r.awayFromHome || AutoReplies.mentionsPlace(r)) {
+                    Text(
+                        "Uses your location. Set Home, the Google Maps key and location permission in the " +
+                            "Location replies card on the Auto-replies list.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SwitchRow("Contacts only", "Don't auto-reply to numbers that aren't in your contacts", r.contactsOnly) {
                     r = r.copy(contactsOnly = it)
                 }

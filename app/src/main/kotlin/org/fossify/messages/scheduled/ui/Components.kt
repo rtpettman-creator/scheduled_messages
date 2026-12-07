@@ -222,6 +222,22 @@ fun setupIssues(context: Context): List<SetupIssue> = buildList {
     }
 }
 
+/**
+ * Why the phone couldn't reach the internet just now, in plain words: offline, or Data Saver
+ * blocking this app on a metered network. Null when the network looked fine.
+ */
+fun offlineReason(context: Context): String? {
+    val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+    val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+    return when {
+        caps == null || !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) ->
+            "phone was offline: no Wi-Fi connection and no mobile data"
+        cm.isActiveNetworkMetered && cm.restrictBackgroundStatus == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED ->
+            "Data Saver blocks this app on mobile data"
+        else -> null
+    }
+}
+
 /** Shows a card for each permission or setting that would stop scheduled sends from working. */
 @Composable
 fun SetupBanner() {

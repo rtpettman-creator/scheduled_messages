@@ -21,6 +21,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="com.google.android.gms.permission.ACTIVITY_RECOGNITION" />
+    <!-- Location auto-replies: where you are when a text comes in -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission
@@ -317,6 +323,10 @@
             android:parentActivityName=".activities.MainActivity"
             android:theme="@style/ScheduledTextsTheme"
             android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".autoreply.DrivingReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".scheduled.work.AlarmReceiver"

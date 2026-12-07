@@ -159,5 +159,6 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.bundles.compose)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.play.services.location) // driving detection for auto-replies
     detektPlugins(libs.compose.detekt)
 }

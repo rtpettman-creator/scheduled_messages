@@ -122,7 +122,7 @@ fun RecipientsScreen(vm: AppViewModel, onOpen: (Long) -> Unit) {
 }
 
 /** Opens the system contact picker filtered to phone numbers; no contacts permission needed. */
-private class PickPhone : ActivityResultContract<Unit, Uri?>() {
+internal class PickPhone : ActivityResultContract<Unit, Uri?>() {
     override fun createIntent(context: Context, input: Unit) =
         Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
 
@@ -130,7 +130,7 @@ private class PickPhone : ActivityResultContract<Unit, Uri?>() {
         if (resultCode == Activity.RESULT_OK) intent?.data else null
 }
 
-private fun readPhone(context: Context, uri: Uri): Member? {
+internal fun readPhone(context: Context, uri: Uri): Member? {
     val cols = arrayOf(
         ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
         ContactsContract.CommonDataKinds.Phone.NUMBER,

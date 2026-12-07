@@ -7,6 +7,7 @@ import org.fossify.messages.scheduled.data.AppDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.fossify.messages.autoreply.Driving
 import org.fossify.messages.reminders.Reminders
 
 /** Fires at send time: queues the send job and sets the next alarm. */
@@ -46,6 +47,7 @@ class BootReceiver : BroadcastReceiver() {
             try {
                 Schedules.rescheduleAll(context)
                 Reminders.rescheduleAll(context)
+                Driving.sync(context) // Play Services forgets the registration on reboot and update
                 ActivityLog.add(context, null, ActivityLog.INFO, "Alarms restored ($reason)")
             } finally {
                 pending.finish()

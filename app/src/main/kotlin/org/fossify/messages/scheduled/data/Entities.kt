@@ -152,6 +152,16 @@ data class AutoReply(
     /** Reply to the same person under this rule at most once per this many minutes. */
     val cooldownMinutes: Int = 60,
     val contactsOnly: Boolean = false,
+    /** Only reply while motion detection says you're in a moving vehicle. */
+    val whileDriving: Boolean = false,
+    /** Only reply when motion detection says you're NOT driving. */
+    val notDriving: Boolean = false,
+    /** Only reply when you're away from the Home spot set on the Auto-replies screen. */
+    val awayFromHome: Boolean = false,
+    /** Wait this long before replying (lets the location settle). */
+    val delayMinutes: Int = 0,
+    /** If not blank, only these people get the reply: one "number|name" per line. */
+    val fromPeople: String = "",
     /** Rules are checked in this order; the first match replies. */
     val position: Int = 0,
 )

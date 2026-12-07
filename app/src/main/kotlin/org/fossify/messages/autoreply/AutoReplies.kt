@@ -37,7 +37,15 @@ object AutoReplies {
             0b1000001 -> "Weekends"
             else -> dayNames.indices.filter { r.daysMask and (1 shl it) != 0 }.joinToString(", ") { dayNames[it] }
         }
-        return if (r.startMinute < 0) "$days · all day" else "$days · ${clock(r.startMinute)}–${clock(r.endMinute)}"
+        val hours = if (r.startMinute < 0) "$days · all day" else "$days · ${clock(r.startMinute)}–${clock(r.endMinute)}"
+        val extras = listOfNotNull(
+            "While driving".takeIf { r.whileDriving },
+            "Not driving".takeIf { r.notDriving },
+            "Away from home".takeIf { r.awayFromHome },
+            people(r).takeIf { it.isNotEmpty() }?.let { p -> if (p.size == 1) "Only ${p[0].second.ifBlank { p[0].first }}" else "${p.size} people" },
+            "after ${r.delayMinutes} min".takeIf { r.delayMinutes > 0 },
+        )
+        return (extras + hours).joinToString(" · ")
     }
 
     fun clock(minute: Int): String {
@@ -78,8 +86,10 @@ object AutoReplies {
             val dao = AppDatabase.get(context).dao()
             val now = System.currentTimeMillis()
             var isContact: Boolean? = null
+            val driving = Driving.isDriving(context)
             val rule = dao.enabledAutoReplies().firstOrNull { r ->
-                r.reply.isNotBlank() && isActive(r) && matches(r, body) &&
+                r.reply.isNotBlank() && isActive(r) && drivingOk(r, driving) && isFromPerson(r, number) &&
+                    matches(r, body) &&
                     (!r.contactsOnly || (isContact ?: isKnownContact(context, address).also { isContact = it }))
             } ?: return
 
@@ -87,20 +97,48 @@ object AutoReplies {
             if (last != null && now - last < rule.cooldownMinutes * 60_000L) return
 
             val name = senderName.takeIf { it.any(Char::isLetter) }.orEmpty()
-            val text = TemplateFiller.fill(rule.reply, listOf(name), emptyMap())
-            dao.setAutoReplySent(AutoReplySent(rule.id, number, now))
-            SmsSender.send(context, address, text)
-            dao.insertLogSync(
-                LogEntry(
-                    scheduleName = "Auto-reply: ${rule.name.ifBlank { describeMatch(rule) }}",
-                    level = ActivityLog.OK,
-                    message = "Replied to ${name.ifBlank { address }} at " +
-                        LocalDateTime.now().format(DateTimeFormatter.ofPattern("h:mm a")) + ":\n$text",
-                )
-            )
+            if (needsWorker(rule)) {
+                LocationReplyWorker.enqueue(context, rule, address, name)
+            } else {
+                send(context, rule, address, name, emptyMap())
+            }
         } catch (e: Exception) {
             // An auto-reply must never get in the way of receiving the text.
         }
+    }
+
+    const val PLACE = "place"
+
+    fun mentionsPlace(r: AutoReply): Boolean = PLACE in TemplateFiller.placeholders(r.reply)
+
+    /** Rules that wait, or need to know where you are, reply from a background job. */
+    fun needsWorker(r: AutoReply): Boolean = r.delayMinutes > 0 || r.awayFromHome || mentionsPlace(r)
+
+    fun drivingOk(r: AutoReply, driving: Boolean): Boolean = (!r.whileDriving || driving) && (!r.notDriving || !driving)
+
+    /** The people a rule is limited to, as (number, name); empty means everyone. */
+    fun people(r: AutoReply): List<Pair<String, String>> =
+        r.fromPeople.lines().filter { it.isNotBlank() }.map { it.substringBefore('|') to it.substringAfter('|', "") }
+
+    fun isFromPerson(r: AutoReply, numberKey: String): Boolean {
+        val people = people(r)
+        return people.isEmpty() || people.any { ReplyTracker.key(it.first) == numberKey }
+    }
+
+    /** Fills in the reply, sends it, starts the cooldown and logs it. Blocking. */
+    fun send(context: Context, rule: AutoReply, address: String, name: String, values: Map<String, String>) {
+        val dao = AppDatabase.get(context).dao()
+        val text = TemplateFiller.fill(rule.reply, listOf(name), values)
+        dao.setAutoReplySent(AutoReplySent(rule.id, ReplyTracker.key(address), System.currentTimeMillis()))
+        SmsSender.send(context, address, text)
+        log(context, rule, ActivityLog.OK, "Replied to ${name.ifBlank { address }} at " +
+            LocalDateTime.now().format(DateTimeFormatter.ofPattern("h:mm a")) + ":\n$text")
+    }
+
+    fun log(context: Context, rule: AutoReply, level: String, message: String) {
+        AppDatabase.get(context).dao().insertLogSync(
+            LogEntry(scheduleName = "Auto-reply: ${rule.name.ifBlank { describeMatch(rule) }}", level = level, message = message)
+        )
     }
 
     private fun isKnownContact(context: Context, address: String): Boolean =
