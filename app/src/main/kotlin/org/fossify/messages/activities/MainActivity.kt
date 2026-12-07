@@ -92,6 +92,9 @@ class MainActivity : SimpleActivity() {
 
     // Folders: null = Inbox (conversations not filed in any folder)
     private var selectedFolderId: Long? = null
+
+    /** Set by long-pressing a folder tab: select everything once the list shows that folder. */
+    private var selectAllAfterUpdate = false
     private var folders: List<Folder> = emptyList()
     private var folderOfThread: Map<Long, Long> = emptyMap()
     private var allConversations: ArrayList<Conversation>? = null
@@ -456,6 +459,10 @@ class MainActivity : SimpleActivity() {
                     if (!cached) {
                         showOrHidePlaceholder(currentList.isEmpty())
                     }
+                    if (selectAllAfterUpdate) {
+                        selectAllAfterUpdate = false
+                        selectAllConversations()
+                    }
                 }
             }
         } catch (_: Exception) {
@@ -545,6 +552,18 @@ class MainActivity : SimpleActivity() {
                 isCheckedIconVisible = false
                 isChecked = id == selectedFolderId
                 style()
+                // Long-press: open this folder with all its conversations selected, ready to delete.
+                setOnLongClickListener {
+                    if (selectedFolderId != id) {
+                        selectedFolderId = id
+                        // The list updates asynchronously; setupConversations selects once it's in.
+                        selectAllAfterUpdate = true
+                        allConversations?.let { setupConversations(it) }
+                    } else {
+                        (binding.conversationsList.adapter as? ConversationsAdapter)?.selectAllConversations()
+                    }
+                    true
+                }
             })
         }
         group.setOnCheckedStateChangeListener { g, checkedIds ->

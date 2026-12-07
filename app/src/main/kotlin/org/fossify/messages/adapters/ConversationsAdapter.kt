@@ -43,6 +43,13 @@ class ConversationsAdapter(
 ) : BaseConversationsAdapter(activity, recyclerView, onRefresh, itemClick) {
     override fun getActionMenuId() = R.menu.cab_conversations
 
+    /** Selects every conversation in the list; long-pressing a folder tab uses this. */
+    fun selectAllConversations() {
+        if (itemCount == 0) return
+        if (!actModeCallback.isSelectable) activity.startActionMode(actModeCallback)
+        selectAll()
+    }
+
     override fun prepareActionMode(menu: Menu) {
         val selectedItems = getSelectedItems()
         val isSingleSelection = isOneItemSelected()
