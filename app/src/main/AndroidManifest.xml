@@ -275,6 +275,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".summary.SummaryActivity"
+            android:exported="false"
+            android:label="@string/summary"
+            android:parentActivityName=".activities.MainActivity"
+            android:theme="@style/ScheduledTextsTheme" />
+
+        <activity
             android:name=".about.AboutActivity"
             android:exported="false"
             android:label="@string/about"
@@ -323,6 +330,10 @@
             android:parentActivityName=".activities.MainActivity"
             android:theme="@style/ScheduledTextsTheme"
             android:windowSoftInputMode="adjustResize" />
+
+        <receiver
+            android:name=".summary.DailySummaryReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".autoreply.DrivingReceiver"

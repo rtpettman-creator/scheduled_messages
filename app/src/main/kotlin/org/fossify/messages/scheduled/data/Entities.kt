@@ -304,3 +304,13 @@ data class ThreadFolder(
     @PrimaryKey val threadId: Long = 0,
     val folderId: Long = 0,
 )
+
+/** A spot you named yourself, e.g. "the bishop's office"; {place} uses it when you're within [radiusM]. */
+@Entity(tableName = "saved_places")
+data class SavedPlace(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String = "",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val radiusM: Double = 15.0,
+)

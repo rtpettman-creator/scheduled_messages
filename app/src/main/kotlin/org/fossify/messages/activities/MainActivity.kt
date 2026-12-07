@@ -76,6 +76,7 @@ import org.fossify.messages.autoreply.AutoRepliesActivity
 import org.fossify.messages.backup.BackupActivity
 import org.fossify.messages.folders.FoldersActivity
 import org.fossify.messages.reminders.RemindersActivity
+import org.fossify.messages.summary.SummaryActivity
 import org.fossify.messages.scheduled.data.AppDatabase
 import org.fossify.messages.scheduled.data.Folder
 import org.fossify.messages.scheduled.ui.ScheduledTextsActivity
@@ -201,6 +202,7 @@ class MainActivity : SimpleActivity() {
             when (menuItem.itemId) {
                 R.id.show_scheduled_texts -> launchScheduledTexts()
                 R.id.show_tags -> startActivity(Intent(applicationContext, TagsActivity::class.java))
+                R.id.show_summary -> startActivity(Intent(applicationContext, SummaryActivity::class.java))
                 R.id.show_reminders -> startActivity(Intent(applicationContext, RemindersActivity::class.java))
                 R.id.show_auto_replies -> startActivity(Intent(applicationContext, AutoRepliesActivity::class.java))
                 R.id.show_folders -> startActivity(Intent(applicationContext, FoldersActivity::class.java))

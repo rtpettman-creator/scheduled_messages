@@ -370,4 +370,29 @@ abstract class AppDao {
         insertMembers(members.map { it.copy(id = 0, groupId = id) })
         return id
     }
+
+    // --- Daily summary ---
+
+    @Query("SELECT COUNT(*) FROM sent_messages WHERE isTest = 0 AND at >= :start AND at < :end")
+    abstract fun countScheduledSent(start: Long, end: Long): Int
+
+    @Query("SELECT COUNT(*) FROM log WHERE level = 'ok' AND scheduleName LIKE 'Auto-reply:%' AND at >= :start AND at < :end")
+    abstract fun countAutoReplies(start: Long, end: Long): Int
+
+    @Query("SELECT * FROM auto_reply_sent")
+    abstract fun allAutoReplySent(): List<AutoReplySent>
+
+    // --- Saved places ---
+
+    @Query("SELECT * FROM saved_places ORDER BY name COLLATE NOCASE")
+    abstract fun savedPlacesFlow(): Flow<List<SavedPlace>>
+
+    @Query("SELECT * FROM saved_places")
+    abstract fun savedPlacesSync(): List<SavedPlace>
+
+    @Upsert
+    abstract fun upsertSavedPlace(place: SavedPlace): Long
+
+    @Query("DELETE FROM saved_places WHERE id = :id")
+    abstract fun deleteSavedPlace(id: Long)
 }

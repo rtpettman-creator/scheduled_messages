@@ -1,5 +1,12 @@
 package org.fossify.messages.autoreply
 
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import org.fossify.messages.scheduled.data.SavedPlace
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
+import android.location.Location
 import android.Manifest
 import android.app.TimePickerDialog
 import android.os.Bundle
@@ -272,6 +279,8 @@ private fun LocationCard() {
     var apiKey by remember { mutableStateOf(Whereabouts.apiKey(context)) }
     var busy by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
+    val places by remember { AppDatabase.get(context).dao().savedPlacesFlow() }.collectAsStateWithLifecycle(emptyList())
+    var editing by remember { mutableStateOf<SavedPlace?>(null) }
     val askFine = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val askAlways = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     // Coming back from the system settings page: re-check the permission.
@@ -321,6 +330,34 @@ private fun LocationCard() {
         }
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Text("My places", style = MaterialTheme.typography.labelLarge)
+        Text(
+            "Name a spot while you're standing in it, like \"the bishop's office\". {place} uses your own name when you're " +
+                "within its range, before looking anything up.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        places.forEach { p ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { editing = p },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(p.name, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
+                Text(
+                    "within ${feetLabel(p.radiusM)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        OutlinedButton(enabled = fine && busy == null, onClick = { editing = SavedPlace() }) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Text("Add a place here", modifier = Modifier.padding(start = 6.dp))
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         OutlinedTextField(
             value = apiKey,
             onValueChange = { apiKey = it; Whereabouts.setApiKey(context, it) },
@@ -341,7 +378,10 @@ private fun LocationCard() {
                     buildString {
                         append(if (place != null) "{place} = $place  (from ${Whereabouts.lastSource})" else "Couldn't tell where you are.")
                         if (Whereabouts.isHome(context, at)) append("\nYou're home, so away-from-home replies won't send.")
-                        append("\n(±${at.accuracy.toInt()} m)")
+                        append("\nGPS accuracy: ±${feetLabel(at.accuracy.toDouble())}")
+                        Whereabouts.nearestSaved(context, at)?.let { (p, d) ->
+                            append("\nNearest of your places: ${p.name}, ${feetLabel(d.toDouble())} away (range ${feetLabel(p.radiusM)})")
+                        }
                         Whereabouts.lastError?.let { append("\nLookup error: $it") }
                     }
                 }
@@ -350,6 +390,109 @@ private fun LocationCard() {
         }) { Text("Where am I?") }
         (busy ?: result)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
+
+    editing?.let { place -> SavedPlaceDialog(place, onDismiss = { editing = null }) }
+}
+
+private const val FEET_PER_M = 3.28084
+
+private fun feetLabel(meters: Double): String {
+    val ft = meters * FEET_PER_M
+    return if (ft < 1000) "${ft.roundToInt()} ft" else "%.1f mi".format(ft / 5280)
+}
+
+/** Range choices for a saved place, in feet. */
+private val RADII_FT = listOf(10, 25, 50, 100, 300)
+
+/**
+ * Add (id 0) or edit a saved place. A new place is pinned to where you are when the dialog
+ * opens; "Update spot" re-pins an existing one.
+ */
+@Composable
+private fun SavedPlaceDialog(place: SavedPlace, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dao = remember { AppDatabase.get(context).dao() }
+    var name by remember { mutableStateOf(place.name) }
+    var radiusFt by remember { mutableIntStateOf(RADII_FT.minByOrNull { abs(it - place.radiusM * FEET_PER_M) } ?: 25) }
+    var spot by remember { mutableStateOf<Location?>(null) }
+    var locating by remember { mutableStateOf(place.id == 0L) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun locate() {
+        locating = true
+        scope.launch {
+            val at = Whereabouts.currentLocation(context)
+            spot = at
+            message = if (at == null) "Couldn't get your location." else "Pinned here (GPS accuracy ±${feetLabel(at.accuracy.toDouble())})"
+            locating = false
+        }
+    }
+    LaunchedEffect(Unit) { if (place.id == 0L) locate() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (place.id == 0L) "Add a place" else "Edit place") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    placeholder = { Text("the bishop's office") },
+                    supportingText = { Text("Used as {place}: \"I'm in {place}\" → \"I'm in the bishop's office\"") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Counts when you're within", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    RADII_FT.forEach { ft ->
+                        FilterChip(selected = radiusFt == ft, onClick = { radiusFt = ft }, label = { Text("$ft ft") })
+                    }
+                }
+                Text(
+                    "Indoors, phone location is often only accurate to 30–100 ft, so a 10 ft range may not match. " +
+                        "Try 25–50 ft and check with \"Where am I?\".",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                when {
+                    locating -> Text("Finding you…", style = MaterialTheme.typography.bodySmall)
+                    message != null -> Text(message!!, style = MaterialTheme.typography.bodySmall)
+                }
+                if (place.id != 0L) {
+                    Row {
+                        TextButton(enabled = !locating, onClick = ::locate) { Text("Update spot to here") }
+                        TextButton(onClick = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { dao.deleteSavedPlace(place.id) }
+                                onDismiss()
+                            }
+                        }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && !locating && (place.id != 0L || spot != null),
+                onClick = {
+                    val at = spot
+                    val updated = place.copy(
+                        name = name.trim(),
+                        latitude = at?.latitude ?: place.latitude,
+                        longitude = at?.longitude ?: place.longitude,
+                        radiusM = radiusFt / FEET_PER_M,
+                    )
+                    scope.launch {
+                        withContext(Dispatchers.IO) { dao.upsertSavedPlace(updated) }
+                        onDismiss()
+                    }
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 private val MATCH_KINDS = listOf(

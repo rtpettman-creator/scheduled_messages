@@ -14,6 +14,8 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.android.gms.tasks.Task
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.fossify.messages.scheduled.data.AppDatabase
+import org.fossify.messages.scheduled.data.SavedPlace
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -105,17 +107,38 @@ object Whereabouts {
     }
 
     /**
-     * What to call where you are: the place from OpenStreetMap, else from Google Places (when
-     * a key is set), else "near 123 Main St". Null when nothing at all can be worked out.
-     * Blocking network. [lastSource] says which one answered.
+     * What to call where you are: one of your own saved places, else the place from
+     * OpenStreetMap, else from Google Places (when a key is set), else "near 123 Main St".
+     * Null when nothing at all can be worked out. Blocking network. [lastSource] says which
+     * one answered.
      */
     fun describe(context: Context, at: Location): String? {
         lastError = null
+        savedPlace(context, at)?.let { lastSource = "My places"; return it.name }
         openStreetMapPlace(at)?.let { lastSource = "OpenStreetMap"; return it }
         apiKey(context).takeIf { it.isNotBlank() }?.let { nearbyBusiness(it, at) }?.let { lastSource = "Google Maps"; return it }
         address(context, at)?.let { lastSource = "street address"; return "near $it" }
         lastSource = null
         return null
+    }
+
+    fun distanceTo(at: Location, p: SavedPlace): Float =
+        FloatArray(1).also { Location.distanceBetween(at.latitude, at.longitude, p.latitude, p.longitude, it) }[0]
+
+    /** The saved place whose circle you're in; the smallest circle wins (an office inside the church). */
+    fun savedPlace(context: Context, at: Location): SavedPlace? = try {
+        AppDatabase.get(context).dao().savedPlacesSync()
+            .filter { distanceTo(at, it) <= it.radiusM }
+            .minByOrNull { it.radiusM }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** The nearest saved place and how far away it is, for tuning radii in the "Where am I?" test. */
+    fun nearestSaved(context: Context, at: Location): Pair<SavedPlace, Float>? = try {
+        AppDatabase.get(context).dao().savedPlacesSync().map { it to distanceTo(at, it) }.minByOrNull { it.second }
+    } catch (e: Exception) {
+        null
     }
 
     /** Which lookup answered the last [describe], for the "Where am I?" test. */
