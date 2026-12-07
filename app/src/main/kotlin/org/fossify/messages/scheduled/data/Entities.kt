@@ -232,6 +232,8 @@ data class Folder(
     val notify: Boolean = true,
     /** true = new texts in this folder are marked read right away. */
     val markRead: Boolean = false,
+    /** Texts older than this many days are deleted from this folder's conversations daily; 0 = keep forever. */
+    val autoDeleteDays: Int = 0,
 )
 
 /** One condition that sends a matching incoming text's conversation to [folderId]. */

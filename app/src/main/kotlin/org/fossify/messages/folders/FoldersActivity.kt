@@ -1,5 +1,6 @@
 package org.fossify.messages.folders
 
+import androidx.compose.runtime.mutableIntStateOf
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -160,6 +161,7 @@ private fun FolderListScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                                 listOfNotNull(
                                     if (f.notify) null else "Silent",
                                     if (f.markRead) "Marked read" else null,
+                                    if (f.autoDeleteDays > 0) "Deletes after ${ageLabel(f.autoDeleteDays)}" else null,
                                 ).joinToString(" · ").ifEmpty { "Notifies as usual" },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -256,10 +258,32 @@ private fun FolderEditScreen(id: Long, onDone: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    var savedDays by remember { mutableIntStateOf(0) }
+    var confirmClean by remember { mutableStateOf<Int?>(null) }
+
     LaunchedEffect(id) {
         withContext(Dispatchers.IO) {
             draft = if (id == 0L) Folder(position = dao.foldersSync().size) else dao.folderSync(id) ?: Folder()
+            savedDays = draft?.autoDeleteDays ?: 0
             if (id != 0L) rules.addAll(dao.rulesSync().filter { it.folderId == id })
+        }
+    }
+
+    fun persist(cleanNow: Boolean) {
+        val f = draft ?: return
+        scope.launch {
+            val deleted = withContext(Dispatchers.IO) {
+                val newId = dao.upsertFolder(f.copy(name = f.name.trim()))
+                val folderId = if (f.id == 0L) newId else f.id
+                removed.forEach { dao.deleteRule(it) }
+                // New rules go to the bottom of the priority list; reorder them on the Folders screen.
+                var next = dao.maxRulePosition()
+                rules.filter { it.id == 0L }.forEach { dao.insertRule(it.copy(folderId = folderId, position = ++next)) }
+                if (cleanNow) FolderCleanup.run(context, f.copy(id = folderId)) else 0
+            }
+            if (deleted > 0) Toast.makeText(context, "Deleted $deleted old text${if (deleted == 1) "" else "s"}", Toast.LENGTH_SHORT).show()
+            refreshConversations()
+            onDone()
         }
     }
 
@@ -269,17 +293,14 @@ private fun FolderEditScreen(id: Long, onDone: () -> Unit) {
             error = "Give the folder a name"
             return
         }
-        scope.launch {
-            withContext(Dispatchers.IO) {
-                val newId = dao.upsertFolder(f.copy(name = f.name.trim()))
-                val folderId = if (f.id == 0L) newId else f.id
-                removed.forEach { dao.deleteRule(it) }
-                // New rules go to the bottom of the priority list; reorder them on the Folders screen.
-                var next = dao.maxRulePosition()
-                rules.filter { it.id == 0L }.forEach { dao.insertRule(it.copy(folderId = folderId, position = ++next)) }
+        // Turning on (or shortening) "delete after": say how many texts that removes right now.
+        if (f.autoDeleteDays > 0 && f.id != 0L && f.autoDeleteDays != savedDays) {
+            scope.launch {
+                val count = withContext(Dispatchers.IO) { FolderCleanup.countOld(context, f.id, f.autoDeleteDays) }
+                if (count > 0) confirmClean = count else persist(cleanNow = false)
             }
-            refreshConversations()
-            onDone()
+        } else {
+            persist(cleanNow = false)
         }
     }
 
@@ -325,6 +346,29 @@ private fun FolderEditScreen(id: Long, onDone: () -> Unit) {
                 }
             }
 
+            Column {
+                SectionLabel("Delete texts older than")
+                AGE_OPTIONS.forEach { days ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = f.autoDeleteDays == days, onClick = { draft = f.copy(autoDeleteDays = days) }),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = f.autoDeleteDays == days, onClick = { draft = f.copy(autoDeleteDays = days) })
+                        Text(if (days == 0) "Never (keep everything)" else ageLabel(days))
+                    }
+                }
+                if (f.autoDeleteDays > 0) {
+                    Text(
+                        "Once a day, texts older than ${ageLabel(f.autoDeleteDays)} in this folder's conversations are " +
+                            "permanently deleted. Locked texts and drafts are kept.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("Move a conversation here when any of these match")
                 if (rules.isEmpty()) {
@@ -366,6 +410,26 @@ private fun FolderEditScreen(id: Long, onDone: () -> Unit) {
         )
     }
 
+    confirmClean?.let { count ->
+        AlertDialog(
+            onDismissRequest = { confirmClean = null },
+            title = { Text("Delete $count old text${if (count == 1) "" else "s"} now?") },
+            text = {
+                Text(
+                    "$count text${if (count == 1) " is" else "s are"} older than ${ageLabel(draft?.autoDeleteDays ?: 0)} " +
+                        "in this folder. They'll be permanently deleted now, and older texts every day after that. " +
+                        "This can't be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmClean = null; persist(cleanNow = true) }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmClean = null }) { Text("Cancel") } },
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -384,6 +448,16 @@ private fun FolderEditScreen(id: Long, onDone: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
+}
+
+private val AGE_OPTIONS = listOf(0, 7, 30, 90, 365)
+
+private fun ageLabel(days: Int): String = when (days) {
+    7 -> "1 week"
+    30 -> "30 days"
+    90 -> "90 days"
+    365 -> "1 year"
+    else -> "$days days"
 }
 
 private val RULE_KINDS = listOf(

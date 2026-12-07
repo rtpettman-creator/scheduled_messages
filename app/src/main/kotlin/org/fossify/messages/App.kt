@@ -10,6 +10,7 @@ import org.fossify.commons.extensions.hasPermission
 import org.fossify.commons.helpers.PERMISSION_READ_CONTACTS
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.extensions.rescheduleAllScheduledMessages
+import org.fossify.messages.folders.FolderCleanup
 import org.fossify.messages.helpers.MessagingCache
 
 class App : FossifyApp() {
@@ -32,6 +33,7 @@ class App : FossifyApp() {
 
         ensureBackgroundThread {
             rescheduleAllScheduledMessages()
+            FolderCleanup.schedule(this) // daily "delete after N days" for folders
         }
     }
 
