@@ -24,7 +24,8 @@ object DailySummary {
     private const val PREFS = "daily_summary"
     private const val KEY_ON = "on"
     private const val KEY_MINUTE = "minute"
-    private const val CHANNEL_ID = "daily_summary"
+    private const val OLD_CHANNEL_ID = "daily_summary"
+    private const val CHANNEL_ID = "daily_summary_no_badge"
     private const val NOTIFICATION_ID = 7_301
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -52,7 +53,7 @@ object DailySummary {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val pi = alarmIntent(context)
         alarms.cancel(pi)
-        if (!isOn(context)) return
+        if (!isOn(context) && !SummaryEmail.isReady(context)) return
         val m = minute(context)
         val now = LocalDateTime.now()
         var next = now.toLocalDate().atTime(m / 60, m % 60)
@@ -68,11 +69,19 @@ object DailySummary {
     /** Posts the summary notification. Blocking (reads messages). */
     fun post(context: Context) {
         val yesterday = coversYesterday(minute(context))
-        val summary = Summaries.summarize(context, if (yesterday) LocalDate.now().minusDays(1) else LocalDate.now())
-        if (summary.received == 0 && summary.sent == 0 && summary.waiting.isEmpty()) return // nothing worth a notification
+        val day = if (yesterday) LocalDate.now().minusDays(1) else LocalDate.now()
+        val summary = Summaries.summarize(context, day)
+        if (summary.received == 0 && summary.sent == 0 && summary.waiting.isEmpty()) return // nothing worth reporting
+        if (SummaryEmail.isReady(context)) SummaryEmail.enqueue(context, day)
+        if (!isOn(context)) return
 
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Daily summary", NotificationManager.IMPORTANCE_DEFAULT))
+        // A summary isn't an unread text, so it mustn't add to the "unread" count on the app icon.
+        // Badge settings can't change on an existing channel, so the old one is replaced.
+        nm.deleteNotificationChannel(OLD_CHANNEL_ID)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Daily summary", NotificationManager.IMPORTANCE_DEFAULT).apply { setShowBadge(false) }
+        )
         val open = PendingIntent.getActivity(
             context, NOTIFICATION_ID,
             Intent(context, SummaryActivity::class.java).putExtra(SummaryActivity.EXTRA_YESTERDAY, yesterday)
@@ -88,6 +97,8 @@ object DailySummary {
             .setStyle(NotificationCompat.BigTextStyle().bigText(details.replace(" · ", "\n")))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+            .setNumber(0)
             .build()
         try {
             nm.notify(NOTIFICATION_ID, notification)

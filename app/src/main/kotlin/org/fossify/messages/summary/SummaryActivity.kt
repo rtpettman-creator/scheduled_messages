@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -239,28 +240,93 @@ private fun NotificationSettings() {
         }
     }
 
-    Column(Modifier.padding(top = 16.dp)) {
+    // Email settings
+    val scope = rememberCoroutineScope()
+    var emailOn by remember { mutableStateOf(SummaryEmail.isOn(context)) }
+    var url by remember { mutableStateOf(SummaryEmail.url(context)) }
+    var token by remember { mutableStateOf(SummaryEmail.token(context)) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    fun saveEmail() = SummaryEmail.set(context, emailOn, url, token)
+
+    Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("Daily summary")
         AppCard {
-            SwitchRow(
-                "Daily summary notification",
-                if (DailySummary.coversYesterday(minute)) "A morning summary of yesterday" else "An evening summary of today",
-                on,
-            ) {
+            OutlinedButton(onClick = {
+                TimePickerDialog(
+                    context,
+                    { _, h, m -> minute = h * 60 + m; save() },
+                    minute / 60, minute % 60, DateFormat.is24HourFormat(context),
+                ).show()
+            }) {
+                val h = minute / 60
+                Text("Every day at ${(h + 11) % 12 + 1}:${"%02d".format(minute % 60)} ${if (h < 12) "AM" else "PM"}")
+            }
+            Text(
+                if (DailySummary.coversYesterday(minute)) "Morning times summarize yesterday." else "Afternoon and evening times summarize today.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SwitchRow("Notification", "Show the summary as a notification", on) {
                 on = it
                 save()
             }
-            if (on) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                OutlinedButton(onClick = {
-                    TimePickerDialog(
-                        context,
-                        { _, h, m -> minute = h * 60 + m; save() },
-                        minute / 60, minute % 60, DateFormat.is24HourFormat(context),
-                    ).show()
-                }) {
-                    val h = minute / 60
-                    Text("At ${(h + 11) % 12 + 1}:${"%02d".format(minute % 60)} ${if (h < 12) "AM" else "PM"}")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SwitchRow("Email", "Email it to you through your Apps Script mailer", emailOn) {
+                emailOn = it
+                saveEmail()
+            }
+            if (emailOn) {
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it; saveEmail(); testResult = null },
+                    label = { Text("Mailer web app URL") },
+                    placeholder = { Text("https://script.google.com/macros/s/…/exec") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it; saveEmail(); testResult = null },
+                    label = { Text("Token") },
+                    supportingText = { Text("The TOKEN script property in the mailer") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedButton(
+                    enabled = !testing && url.isNotBlank() && token.isNotBlank(),
+                    onClick = {
+                        testing = true
+                        testResult = "Sending…"
+                        scope.launch {
+                            testResult = withContext(Dispatchers.IO) {
+                                try {
+                                    val s = Summaries.summarize(context, LocalDate.now())
+                                    SummaryEmail.send(context, SummaryEmail.subject(s, test = true), SummaryEmail.text(context, s), SummaryEmail.html(s))
+                                        ?.let { "Didn't send: $it" }
+                                        ?: "Sent. Check your inbox."
+                                } catch (e: Exception) {
+                                    "Didn't send: ${e.javaClass.simpleName} ${e.message.orEmpty()}"
+                                }
+                            }
+                            testing = false
+                        }
+                    },
+                ) { Text("Send test email") }
+                testResult?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (it.startsWith("Didn't")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+                Text(
+                    "The email includes names and short previews of texts waiting for a reply. It's sent through your " +
+                        "own Google account; nothing is stored by the script.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
