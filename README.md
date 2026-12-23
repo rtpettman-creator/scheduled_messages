@@ -1,44 +1,39 @@
-# Fossify Messages
-<img alt="Logo" src="graphics/icon.webp" width="120" />
+# Scheduled Messages
 
-<a href='https://play.google.com/store/apps/details?id=org.fossify.messages'><img alt='Get it on Google Play' src='https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png' height=80/></a> <a href="https://f-droid.org/packages/org.fossify.messages/"><img src="https://fdroid.gitlab.io/artwork/badge/get-it-on-en.svg" alt="Get it on F-Droid" height=80/></a> <a href="https://apt.izzysoft.de/fdroid/index/apk/org.fossify.messages"><img src="https://gitlab.com/IzzyOnDroid/repo/-/raw/master/assets/IzzyOnDroid.png" alt="Get it on IzzyOnDroid" height=80/></a>
+An Android texting app that can also send texts on a schedule. It's a modified version of
+[Fossify Messages](https://github.com/FossifyOrg/Messages), and isn't made or endorsed by the Fossify project.
 
-Fossify Messages is your trusted messaging companion, designed to enhance your messaging experience in various ways.
+## Install
 
-**📱 STAY CONNECTED WITH EASE:**  
-With Fossify Messages, you can effortlessly send SMS and MMS messages to stay connected with your loved ones. Enjoy SMS/MMS based group messaging and express yourself with photos, emojis, and quick greetings.
+1. On your phone (Android 8 or newer), open the [latest release](https://github.com/rtpettman-creator/scheduled_messages/releases/latest)
+   and download the `.apk` file under **Assets**.
+2. Open the downloaded file. If Android asks, allow your browser to install unknown apps.
+   Play Protect may warn that it doesn't know the app; choose to install anyway if you're happy to.
+3. Open **Scheduled Messages** and set it as your default SMS app when asked. Your existing texts show up by themselves.
 
-**🚫 BLOCK UNWANTED MESSAGES:**  
-Take control of your messaging experience with a robust blocking feature, easily preventing unwanted messages, even from unknown contacts. You can also export and import blocked numbers for hassle-free backup. Additionally, customize your experience by preventing messages with specific words or phrases from reaching your inbox.
+To update, download the newer `.apk` and open it. Your setup is kept.
 
-**🔒 EFFORTLESS SMS BACKUP:**  
-Say goodbye to worries about losing important messages. Fossify Messages offers convenient SMS backup functionality by allowing you to export and import your messages. This feature ensures that you can easily switch devices without losing your valuable conversations.
+## What it adds
 
-**🚀 LIGHTNING-FAST AND LIGHTWEIGHT:**  
-Despite its powerful features, Fossify Messages boasts a remarkably small app size, making it quick and easy to download and install. Experience speed and efficiency while enjoying the peace of mind that comes with SMS backup.
+- **Scheduled texts** to people and groups, with the wording typed in or fetched from a Google Apps Script
+- **Auto-replies** by keyword, time of day, while driving, or away from home
+- **Folders** with rules and automatic clean-up, plus **quick filters** by people or keywords
+- **Tags** on conversations and messages; search with `#tag`
+- **Undo send**, with a delay you choose
+- **Daily summary** of your texts and who still needs a reply, by notification or email
+- **Group pictures** and member counts
+- **Backup & restore** of your whole setup
 
-**🔐 ENHANCED PRIVACY:**  
-Customize what appears on your lock screen for added privacy. Choose to display only the sender, message content, or nothing at all. Your messages are in your control.
+Scripts for the optional Google features are in [apps-script](apps-script).
 
-**🔍 EFFICIENT MESSAGE SEARCH:**  
-Say goodbye to endless scrolling through conversations. Fossify Messages simplifies message retrieval with a quick and efficient search feature. Find what you need, when you need it.
+## Build it yourself
 
-**🌈 MODERN DESIGN & USER-FRIENDLY INTERFACE:**  
-Enjoy a clean, modern design with a user-friendly interface. The app features a material design and a dark theme option, providing a visually appealing and comfortable user experience.
+Needs JDK 17 and the Android SDK.
 
-**🌐 OPEN-SOURCE TRANSPARENCY:**  
-Your privacy is a top priority. Fossify Messages operates without requiring an internet connection, guaranteeing message security and stability. Our app is completely free of ads and does not request unnecessary permissions. Moreover, it is fully open-source, providing you with peace of mind, as you have access to the source code for security and privacy audits.
+```
+./gradlew :app:assembleFossDebug
+```
 
-Make the switch to Fossify Messages and experience messaging the way it should be – private, efficient, and user-friendly. Download now and join our community committed to safeguarding your messaging experience.
+## License
 
-➡️ Explore more Fossify apps: https://www.fossify.org<br>
-➡️ Open-Source Code: https://www.github.com/FossifyOrg<br>
-➡️ Join the community on Reddit: https://www.reddit.com/r/Fossify<br>
-➡️ Connect on Telegram: https://t.me/Fossify
-
-<div align="center">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_en-US.png" width="30%">
-<img alt="App image" src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_en-US.png" width="30%">
-</div>
-
+[GPL-3.0](LICENSE), the same as Fossify Messages. Thanks to the Fossify and Simple Mobile Tools contributors.
