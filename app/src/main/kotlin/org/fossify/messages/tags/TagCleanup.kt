@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Telephony.Mms
 import android.provider.Telephony.Sms
 import org.fossify.messages.extensions.conversationsDB
+import org.fossify.messages.helpers.GroupAvatars
 import org.fossify.messages.scheduled.data.AppDatabase
 
 /**
@@ -26,6 +27,7 @@ object TagCleanup {
             dao.removeConversationTags(threadId)
             dao.removeMessageTagsInThread(threadId)
             dao.clearThreadFolder(threadId)
+            GroupAvatars.remove(context, threadId)
         } catch (e: Exception) {
             // Best effort, as above.
         }

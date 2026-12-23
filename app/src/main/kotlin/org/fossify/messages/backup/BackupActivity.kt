@@ -126,12 +126,14 @@ private fun BackupScreen(onBack: () -> Unit) {
                 Text("What's in the file", style = MaterialTheme.typography.titleSmall)
                 Text(
                     "Schedules, sources, recipient groups, folders and rules, which conversations are in which folder, " +
-                        "templates and saved values.\n\nNot included: your text messages (use Settings → Export messages), " +
-                        "the Activity log and the Sent history.",
+                        "templates and saved values, auto-replies, Home and your places, tags, quick filters, pinned and " +
+                        "renamed conversations, group pictures, the daily summary and email settings, and the app's settings.\n\n" +
+                        "Not included: your text messages (use Settings → Export messages), the Activity log, the Sent " +
+                        "history, the launcher icon colour and app lock.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "The file contains your Apps Script tokens. Keep it somewhere private.",
+                    "The file contains your Apps Script tokens, email token and Google key. Keep it somewhere private.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -166,8 +168,9 @@ private fun BackupScreen(onBack: () -> Unit) {
             text = {
                 Text(
                     "This backup is from $exported and has ${ConfigTransfer.summarize(backup)}.\n\n" +
-                        "Importing replaces all of your current schedules, sources, groups, folders, rules, templates " +
-                        "and saved values. Your texts, Activity log and Sent history are kept."
+                        "Importing replaces your current setup with the one in the file. " +
+                        (if (backup.hasExtras) "" else "This older file has no auto-replies, places, tags or settings, so those are left as they are. ") +
+                        "Your texts, Activity log and Sent history are kept."
                 )
             },
             confirmButton = {

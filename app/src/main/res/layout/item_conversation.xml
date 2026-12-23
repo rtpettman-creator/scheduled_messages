@@ -23,6 +23,23 @@
         app:layout_constraintTop_toTopOf="@id/conversation_address"
         tools:src="@mipmap/ic_launcher" />
 
+    <!-- How many people are in a group text -->
+    <TextView
+        android:id="@+id/member_count_badge"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
+        android:background="@drawable/circle_background"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textSize="11dp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/conversation_image"
+        app:layout_constraintEnd_toEndOf="@id/conversation_image"
+        tools:ignore="SpUsage"
+        tools:text="5"
+        tools:visibility="visible" />
+
     <org.fossify.commons.views.MyTextView
         android:id="@+id/conversation_address"
         android:layout_width="0dp"

@@ -22,10 +22,12 @@ import org.fossify.commons.helpers.FontHelper
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.views.MyRecyclerView
+import org.fossify.messages.R
 import org.fossify.messages.activities.SimpleActivity
 import org.fossify.messages.databinding.ItemConversationBinding
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.getAllDrafts
+import org.fossify.messages.helpers.GroupAvatars
 import org.fossify.messages.models.Conversation
 
 @Suppress("LeakingThis")
@@ -46,6 +48,7 @@ abstract class BaseConversationsAdapter(
     private var drafts = HashMap<Long, String>()
 
     private var recyclerViewState: Parcelable? = null
+    private var groupAvatarsRevision = GroupAvatars.revision
 
     init {
         setupDragListener(true)
@@ -74,6 +77,20 @@ abstract class BaseConversationsAdapter(
     ) {
         saveRecyclerViewState()
         submitList(newConversations.toList(), commitCallback)
+        redrawIfGroupAvatarsChanged()
+        ensureBackgroundThread {
+            GroupAvatars.loadMemberCounts(activity)
+            activity.runOnUiThread { redrawIfGroupAvatarsChanged() }
+        }
+    }
+
+    /** Pictures and member counts aren't part of Conversation, so the list diff can't notice them. */
+    @SuppressLint("NotifyDataSetChanged")
+    private fun redrawIfGroupAvatarsChanged() {
+        if (groupAvatarsRevision != GroupAvatars.revision) {
+            groupAvatarsRevision = GroupAvatars.revision
+            notifyDataSetChanged()
+        }
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -199,12 +216,30 @@ abstract class BaseConversationsAdapter(
                 null
             }
 
+            val groupPicture = if (conversation.isGroupConversation) {
+                GroupAvatars.path(activity, conversation.threadId)
+            } else {
+                null
+            }
+            setupMemberCount(memberCountBadge, conversation)
+
             SimpleContactsHelper(activity).loadContactImage(
-                path = conversation.photoUri,
+                path = groupPicture ?: conversation.photoUri,
                 imageView = conversationImage,
                 placeholderName = conversation.title,
                 placeholderImage = placeholder
             )
+        }
+    }
+
+    private fun setupMemberCount(view: TextView, conversation: Conversation) {
+        val count = if (conversation.isGroupConversation) GroupAvatars.memberCount(conversation.threadId) else null
+        view.beVisibleIf(count != null && count > 1)
+        if (count != null) {
+            view.text = count.toString()
+            view.contentDescription = activity.resources.getQuantityString(R.plurals.group_people, count, count)
+            view.setTextColor(textColor.getContrastColor())
+            view.background?.mutate()?.applyColorFilter(textColor)
         }
     }
 

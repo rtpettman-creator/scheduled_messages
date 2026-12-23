@@ -45,7 +45,7 @@
                     android:id="@+id/no_conversations_placeholder"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_below="@+id/folder_tabs_holder"
+                    android:layout_below="@+id/quick_filters_holder"
                     android:layout_centerHorizontal="true"
                     android:layout_marginTop="@dimen/bigger_margin"
                     android:alpha="0.8"
@@ -106,11 +106,32 @@
 
                 </HorizontalScrollView>
 
+                <!-- Quick filters: named sets of people; narrows whichever tab is shown -->
+                <HorizontalScrollView
+                    android:id="@+id/quick_filters_holder"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@+id/folder_tabs_holder"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/quick_filters"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="@dimen/activity_margin"
+                        android:paddingEnd="@dimen/activity_margin"
+                        app:chipSpacingHorizontal="@dimen/small_margin"
+                        app:singleLine="true"
+                        app:singleSelection="true" />
+
+                </HorizontalScrollView>
+
                 <com.qtalk.recyclerviewfastscroller.RecyclerViewFastScroller
                     android:id="@+id/conversations_fastscroller"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_below="@+id/folder_tabs_holder">
+                    android:layout_below="@+id/quick_filters_holder">
 
                     <org.fossify.commons.views.MyRecyclerView
                         android:id="@+id/conversations_list"

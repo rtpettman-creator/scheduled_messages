@@ -26,6 +26,11 @@ class Config(context: Context) : BaseConfig(context) {
         set(useSimpleCharacters) = prefs.edit()
             .putBoolean(USE_SIMPLE_CHARACTERS, useSimpleCharacters).apply()
 
+    /** Seconds a sent text waits so it can be undone; 0 = send right away. */
+    var undoSendSeconds: Int
+        get() = prefs.getInt("undo_send_seconds", 5)
+        set(seconds) = prefs.edit().putInt("undo_send_seconds", seconds).apply()
+
     var sendOnEnter: Boolean
         get() = prefs.getBoolean(SEND_ON_ENTER, false)
         set(sendOnEnter) = prefs.edit().putBoolean(SEND_ON_ENTER, sendOnEnter).apply()

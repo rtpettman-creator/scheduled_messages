@@ -342,8 +342,34 @@ abstract class AppDao {
      * Replaces the whole configuration in one transaction, keeping the backup's ids so
      * schedules still point at their sources and groups, and rules at their folders.
      */
+    @Query("SELECT * FROM auto_replies") abstract fun allAutoReplies(): List<AutoReply>
+    @Query("SELECT * FROM conversation_tags") abstract fun allConversationTags(): List<ConversationTag>
+
+    @Query("DELETE FROM auto_replies") abstract fun clearAutoReplies()
+    @Query("DELETE FROM auto_reply_sent") abstract fun clearAutoReplySent()
+    @Query("DELETE FROM saved_places") abstract fun clearSavedPlaces()
+    @Query("DELETE FROM tags") abstract fun clearTags() // conversation and message tags cascade
+
+    @Insert abstract fun insertAutoReplies(rows: List<AutoReply>)
+    @Insert abstract fun insertSavedPlaces(rows: List<SavedPlace>)
+    @Insert abstract fun insertTags(rows: List<Tag>)
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE) abstract fun insertConversationTags(rows: List<ConversationTag>)
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE) abstract fun insertMessageTags(rows: List<MessageTag>)
+
+
     @Transaction
-    open fun replaceConfig(c: ConfigBackup, threadFolders: List<ThreadFolder>) {
+    open fun replaceConfig(c: ConfigBackup, threadFolders: List<ThreadFolder>, extras: BackupExtras? = null) {
+        if (extras != null) {
+            clearAutoReplies()
+            clearAutoReplySent()
+            clearSavedPlaces()
+            clearTags()
+            insertAutoReplies(c.autoReplies)
+            insertSavedPlaces(c.savedPlaces)
+            insertTags(c.tags)
+            insertConversationTags(extras.conversationTags)
+            insertMessageTags(extras.messageTags)
+        }
         clearSchedules()
         clearSources()
         clearGroups()

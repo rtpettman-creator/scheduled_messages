@@ -75,6 +75,10 @@ import org.fossify.messages.about.AboutActivity
 import org.fossify.messages.autoreply.AutoRepliesActivity
 import org.fossify.messages.backup.BackupActivity
 import org.fossify.messages.folders.FoldersActivity
+import org.fossify.messages.quickfilters.QuickFilter
+import org.fossify.messages.quickfilters.QuickFilters
+import org.fossify.messages.quickfilters.QuickFiltersActivity
+import org.fossify.messages.scheduled.work.ReplyTracker
 import org.fossify.messages.reminders.RemindersActivity
 import org.fossify.messages.summary.SummaryActivity
 import org.fossify.messages.scheduled.data.AppDatabase
@@ -100,6 +104,12 @@ class MainActivity : SimpleActivity() {
     private var folderOfThread: Map<Long, Long> = emptyMap()
     private var allConversations: ArrayList<Conversation>? = null
     private var showUnreadOnly = false
+
+    // Quick filters: chips of chosen people and keywords under the tabs; null = no filter
+    private var quickFilters: List<QuickFilter> = emptyList()
+    private var selectedQuickFilterId: Long? = null
+    /** Threads the selected filter matched: group members and keyword searches (looked up off the main thread). */
+    private var quickFilterThreads: Set<Long> = emptySet()
 
     private var storedTextColor = 0
     private var storedFontSize = 0
@@ -206,6 +216,7 @@ class MainActivity : SimpleActivity() {
                 R.id.show_reminders -> startActivity(Intent(applicationContext, RemindersActivity::class.java))
                 R.id.show_auto_replies -> startActivity(Intent(applicationContext, AutoRepliesActivity::class.java))
                 R.id.show_folders -> startActivity(Intent(applicationContext, FoldersActivity::class.java))
+                R.id.show_quick_filters -> startActivity(QuickFiltersActivity.intent(this, folderId = selectedFolderId))
                 R.id.show_templates -> startActivity(Intent(applicationContext, TemplatesActivity::class.java))
                 R.id.show_backup -> startActivity(Intent(applicationContext, BackupActivity::class.java))
                 R.id.show_recycle_bin -> launchRecycleBin()
@@ -438,8 +449,16 @@ class MainActivity : SimpleActivity() {
     ) {
         allConversations = conversations
         renderFolderTabs(conversations)
+        renderQuickFilters()
+        val quickFilter = tabQuickFilters().firstOrNull { it.id == selectedQuickFilterId }
+        val quickKeys = quickFilter?.let { QuickFilters.keys(it) }
         val sortedConversations = conversations
             .filter { folderOfThread[it.threadId] == selectedFolderId && (!showUnreadOnly || !it.read) }
+            .filter {
+                // the number check also catches a conversation that started after the last lookup
+                quickKeys == null || it.threadId in quickFilterThreads ||
+                    (!it.isGroupConversation && ReplyTracker.key(it.phoneNumber) in quickKeys)
+            }
             .sortedWith(
                 compareByDescending<Conversation> {
                     config.pinnedConversations.contains(it.threadId.toString())
@@ -497,6 +516,7 @@ class MainActivity : SimpleActivity() {
             folders = dao.foldersSync()
             folderOfThread = dao.threadFoldersSync().associate { it.threadId to it.folderId }
             if (folders.none { it.id == selectedFolderId }) selectedFolderId = null
+            loadQuickFilterState()
         } catch (_: Exception) {
             folders = emptyList()
             folderOfThread = emptyMap()
@@ -558,6 +578,7 @@ class MainActivity : SimpleActivity() {
                 setOnLongClickListener {
                     if (selectedFolderId != id) {
                         selectedFolderId = id
+                        selectedQuickFilterId = null
                         // The list updates asynchronously; setupConversations selects once it's in.
                         selectAllAfterUpdate = true
                         allConversations?.let { setupConversations(it) }
@@ -571,8 +592,72 @@ class MainActivity : SimpleActivity() {
         group.setOnCheckedStateChangeListener { g, checkedIds ->
             val chip = checkedIds.firstOrNull()?.let { g.findViewById<Chip>(it) } ?: return@setOnCheckedStateChangeListener
             selectedFolderId = chip.tag as Long?
+            // quick filters belong to one tab: switching tabs clears the one picked
+            selectedQuickFilterId = null
             allConversations?.let { setupConversations(it) }
             binding.conversationsList.scrollToPosition(0)
+        }
+    }
+
+    /** Reads the quick filters and finds the group texts the selected one includes. Blocking. */
+    private fun loadQuickFilterState() {
+        quickFilters = QuickFilters.load(this)
+        val selected = quickFilters.firstOrNull { it.id == selectedQuickFilterId }
+        if (selected == null) {
+            selectedQuickFilterId = null
+            quickFilterThreads = emptySet()
+            return
+        }
+        quickFilterThreads = QuickFilters.matchingThreads(this, selected, allConversations.orEmpty())
+    }
+
+    /** The quick filters set to show under the selected tab. A filter whose folder was deleted shows under Inbox. */
+    private fun tabQuickFilters(): List<QuickFilter> = quickFilters.filter { filter ->
+        val tab = filter.folderId?.takeIf { id -> folders.any { it.id == id } }
+        tab == selectedFolderId
+    }
+
+    /** One chip per quick filter of this tab; tap again to clear it, long-press to edit it. Hidden when there are none. */
+    private fun renderQuickFilters() {
+        val primary = getProperPrimaryColor()
+        val textColor = getProperTextColor()
+        val checkedState = intArrayOf(android.R.attr.state_checked)
+        val background = ColorStateList(arrayOf(checkedState, intArrayOf()), intArrayOf(primary, Color.TRANSPARENT))
+        val text = ColorStateList(arrayOf(checkedState, intArrayOf()), intArrayOf(primary.getContrastColor(), textColor))
+
+        val group = binding.quickFilters
+        group.setOnCheckedStateChangeListener(null)
+        group.removeAllViews()
+        val shown = tabQuickFilters()
+        binding.quickFiltersHolder.beVisibleIf(shown.isNotEmpty())
+        shown.forEach { filter ->
+            group.addView(Chip(this).apply {
+                id = View.generateViewId()
+                tag = filter.id
+                this.text = filter.name
+                isCheckable = true
+                isCheckedIconVisible = false
+                isChecked = filter.id == selectedQuickFilterId
+                chipBackgroundColor = background
+                setTextColor(text)
+                chipStrokeColor = ColorStateList.valueOf(textColor.adjustAlpha(LOWER_ALPHA))
+                chipStrokeWidth = resources.displayMetrics.density
+                setOnLongClickListener {
+                    startActivity(QuickFiltersActivity.intent(this@MainActivity, filter.id, selectedFolderId))
+                    true
+                }
+            })
+        }
+        group.setOnCheckedStateChangeListener { g, checkedIds ->
+            val chip = checkedIds.firstOrNull()?.let { g.findViewById<Chip>(it) }
+            selectedQuickFilterId = chip?.tag as Long?
+            ensureBackgroundThread {
+                loadQuickFilterState()
+                runOnUiThread {
+                    allConversations?.let { setupConversations(it) }
+                    binding.conversationsList.scrollToPosition(0)
+                }
+            }
         }
     }
 

@@ -70,7 +70,8 @@ class ShortcutHelper(private val context: Context) {
             } else {
                 val icon = if (conv.isGroupConversation) {
                     IconCompat.createWithAdaptiveBitmap(
-                        contactsHelper.getColoredGroupIcon(conv.title).toBitmap()
+                        GroupAvatars.iconBitmap(context, conv.threadId)
+                            ?: contactsHelper.getColoredGroupIcon(conv.title).toBitmap()
                     )
                 } else {
                     IconCompat.createWithAdaptiveBitmap(

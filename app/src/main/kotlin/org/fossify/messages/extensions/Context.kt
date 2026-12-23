@@ -666,7 +666,7 @@ fun Context.getThreadParticipants(
     return participants
 }
 
-private fun Context.getThreadRecipientIds(threadId: Long): List<Int> {
+internal fun Context.getThreadRecipientIds(threadId: Long): List<Int> {
     val recipientIds = ArrayList<Int>()
     queryCursor(
         uri = "${MmsSms.CONTENT_CONVERSATIONS_URI}?simple=true".toUri(),

@@ -275,6 +275,13 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".quickfilters.QuickFiltersActivity"
+            android:exported="false"
+            android:label="@string/quick_filters"
+            android:parentActivityName=".activities.MainActivity"
+            android:theme="@style/ScheduledTextsTheme" />
+
+        <activity
             android:name=".summary.SummaryActivity"
             android:exported="false"
             android:label="@string/summary"

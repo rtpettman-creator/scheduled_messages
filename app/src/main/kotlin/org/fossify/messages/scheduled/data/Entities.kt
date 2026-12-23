@@ -138,6 +138,7 @@ data class Reminder(
  * day, and an end before the start means overnight (e.g. 22:00 to 07:00).
  */
 @Entity(tableName = "auto_replies")
+@Serializable
 data class AutoReply(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",
@@ -176,6 +177,7 @@ data class AutoReplySent(
 
 /** A label you can put on conversations and on single messages, then search by. */
 @Entity(tableName = "tags", indices = [Index("name", unique = true)])
+@Serializable
 data class Tag(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",
@@ -307,6 +309,7 @@ data class ThreadFolder(
 
 /** A spot you named yourself, e.g. "the bishop's office"; {place} uses it when you're within [radiusM]. */
 @Entity(tableName = "saved_places")
+@Serializable
 data class SavedPlace(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String = "",

@@ -100,6 +100,61 @@
                 android:id="@+id/settings_conversation_name_divider"
                 layout="@layout/divider" />
 
+            <LinearLayout
+                android:id="@+id/group_picture_holder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/group_picture_heading"
+                    style="@style/SettingsSectionLabelStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/group_picture" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="@dimen/activity_margin"
+                    android:paddingBottom="@dimen/medium_margin">
+
+                    <ImageView
+                        android:id="@+id/group_picture"
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:contentDescription="@string/group_picture" />
+
+                    <org.fossify.commons.views.MyTextView
+                        android:id="@+id/group_picture_choose"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/medium_margin"
+                        android:background="?attr/selectableItemBackground"
+                        android:padding="@dimen/activity_margin"
+                        android:text="@string/choose_picture"
+                        android:textStyle="bold" />
+
+                    <org.fossify.commons.views.MyTextView
+                        android:id="@+id/group_picture_remove"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:padding="@dimen/activity_margin"
+                        android:text="@string/remove_picture"
+                        android:visibility="gone"
+                        tools:visibility="visible" />
+                </LinearLayout>
+
+                <include
+                    android:id="@+id/group_picture_divider"
+                    layout="@layout/divider" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/members_heading"
                 style="@style/SettingsSectionLabelStyle"

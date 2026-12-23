@@ -16,6 +16,17 @@
     <string name="tags">Tags</string>
     <string name="reminders">Reminders</string>
     <string name="summary">Summary</string>
+    <string name="undo_send">Undo send</string>
+    <string name="quick_filters">Quick filters</string>
+    <string name="group_picture">Group picture</string>
+    <string name="choose_picture">Choose picture</string>
+    <string name="remove_picture">Remove</string>
+    <string name="group_picture_failed">That picture couldn\'t be opened</string>
+    <string name="members_count">Members (%d)</string>
+    <plurals name="group_people">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
     <string name="unread_filter">Unread</string>
     <string name="no_unread_conversations">No unread conversations</string>
     <string name="insert_template">Insert template</string>

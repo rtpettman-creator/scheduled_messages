@@ -145,6 +145,50 @@
             app:layout_constraintEnd_toEndOf="@id/thread_messages_fastscroller"
             tools:ignore="ContentDescription" />
 
+        <LinearLayout
+            android:id="@+id/pending_send_bar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_margin="@dimen/medium_margin"
+            android:background="@drawable/section_holder_stroke"
+            android:elevation="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/normal_margin"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@id/thread_messages_fastscroller"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            tools:visibility="visible">
+
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/pending_send_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="15sp"
+                tools:text="Sending in 5s" />
+
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/pending_send_undo"
+                android:background="?attr/selectableItemBackground"
+                android:padding="@dimen/normal_margin"
+                android:textStyle="bold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Undo" />
+
+            <org.fossify.commons.views.MyTextView
+                android:id="@+id/pending_send_now"
+                android:background="?attr/selectableItemBackground"
+                android:padding="@dimen/normal_margin"
+                android:textStyle="bold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Send now" />
+
+        </LinearLayout>
+
         <include
             android:id="@+id/short_code_holder"
             layout="@layout/layout_invalid_short_code_info"

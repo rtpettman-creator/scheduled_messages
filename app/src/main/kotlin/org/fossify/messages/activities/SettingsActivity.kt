@@ -108,6 +108,7 @@ class SettingsActivity : SimpleActivity() {
         setupShowCharacterCounter()
         setupUseSimpleCharacters()
         setupSendOnEnter()
+        setupUndoSend()
         setupEnableDeliveryReports()
         setupSendLongMessageAsMMS()
         setupGroupMessageAsMMS()
@@ -260,6 +261,19 @@ class SettingsActivity : SimpleActivity() {
         settingsUseSimpleCharactersHolder.setOnClickListener {
             settingsUseSimpleCharacters.toggle()
             config.useSimpleCharacters = settingsUseSimpleCharacters.isChecked
+        }
+    }
+
+    private fun undoSendText(seconds: Int) = if (seconds == 0) "Off: send right away" else "$seconds seconds"
+
+    private fun setupUndoSend() = binding.apply {
+        settingsUndoSend.text = undoSendText(config.undoSendSeconds)
+        settingsUndoSendHolder.setOnClickListener {
+            val items = arrayListOf(0, 3, 5, 10).map { RadioItem(it, undoSendText(it)) }.toCollection(ArrayList())
+            RadioGroupDialog(this@SettingsActivity, items, config.undoSendSeconds) {
+                config.undoSendSeconds = it as Int
+                settingsUndoSend.text = undoSendText(config.undoSendSeconds)
+            }
         }
     }
 

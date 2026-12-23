@@ -25,6 +25,7 @@ import org.fossify.messages.extensions.moveMessageToRecycleBin
 import org.fossify.messages.extensions.updateLastConversationMessage
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.helpers.refreshMessages
+import org.fossify.messages.helpers.GroupAvatars
 import org.fossify.messages.models.SearchResult
 
 /** Search results. Long-press starts selecting (rows highlight) to delete several at once. */
@@ -161,7 +162,11 @@ class SearchResultsAdapter(
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize * 0.8f)
             }
 
-            SimpleContactsHelper(activity).loadContactImage(searchResult.photoUri, searchResultImage, searchResult.title)
+            SimpleContactsHelper(activity).loadContactImage(
+                path = GroupAvatars.path(activity, searchResult.threadId) ?: searchResult.photoUri,
+                imageView = searchResultImage,
+                placeholderName = searchResult.title
+            )
         }
     }
 
