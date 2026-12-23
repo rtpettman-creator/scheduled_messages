@@ -40,7 +40,7 @@
         tools:text="5"
         tools:visibility="visible" />
 
-    <org.fossify.commons.views.MyTextView
+    <org.fossify.messages.views.EmojiTextView
         android:id="@+id/conversation_address"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -74,7 +74,7 @@
         app:layout_constraintStart_toStartOf="@id/conversation_address"
         app:layout_constraintTop_toTopOf="@id/conversation_body_short" />
 
-    <org.fossify.commons.views.MyTextView
+    <org.fossify.messages.views.EmojiTextView
         android:id="@+id/conversation_body_short"
         android:layout_width="0dp"
         android:layout_height="wrap_content"

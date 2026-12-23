@@ -81,7 +81,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/conversation_name" />
 
-            <org.fossify.commons.views.MyTextView
+            <org.fossify.messages.views.EmojiTextView
                 android:id="@+id/conversation_name"
                 style="@style/SettingsHolderTextViewOneLinerStyle"
                 android:layout_width="match_parent"
