@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -64,9 +66,11 @@ import org.fossify.messages.scheduled.data.Folder
 import org.fossify.messages.scheduled.data.FolderRule
 import org.fossify.messages.scheduled.ui.AppCard
 import org.fossify.messages.scheduled.ui.EmptyState
+import org.fossify.messages.scheduled.ui.PickPhone
 import org.fossify.messages.scheduled.ui.ScreenHeader
 import org.fossify.messages.scheduled.ui.SectionLabel
 import org.fossify.messages.scheduled.ui.SwitchRow
+import org.fossify.messages.scheduled.ui.readPhone
 import org.fossify.messages.scheduled.ui.theme.AppTheme
 
 /** Create folders and the rules that file incoming texts into them. */
@@ -197,7 +201,7 @@ private fun FolderListScreen(onBack: () -> Unit, onOpen: (Long) -> Unit) {
                                 modifier = Modifier.padding(end = 10.dp),
                             )
                             Column(Modifier.weight(1f)) {
-                                Text(FolderRules.describe(r.toRule()), style = MaterialTheme.typography.bodyMedium)
+                                Text(ruleText(r.toRule()), style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     "→ ${r.folderName}",
                                     style = MaterialTheme.typography.bodySmall,
@@ -381,7 +385,7 @@ private fun FolderEditScreen(id: Long, onDone: () -> Unit) {
                 rules.forEach { rule ->
                     AppCard {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(FolderRules.describe(rule), modifier = Modifier.weight(1f))
+                            Text(ruleText(rule), modifier = Modifier.weight(1f))
                             IconButton(onClick = {
                                 rules.remove(rule)
                                 if (rule.id != 0L) removed.add(rule.id)
@@ -465,11 +469,26 @@ private val RULE_KINDS = listOf(
     FolderRules.KIND_OTP to "Text is a verification code (OTP)",
     FolderRules.KIND_CONTAINS to "Text contains a word or phrase",
     FolderRules.KIND_REGEX to "Text matches a regular expression",
-    FolderRules.KIND_SENDER to "Sender is a specific number or name",
+    FolderRules.KIND_SENDER to "Sender is a specific person or number",
     FolderRules.KIND_NOT_CONTACT to "Sender isn't in my contacts",
 )
 
 private val VALUE_KINDS = setOf(FolderRules.KIND_CONTAINS, FolderRules.KIND_SENDER, FolderRules.KIND_REGEX)
+
+/** The contact name for a sender rule's number; null while looking it up or when there isn't one. */
+@Composable
+private fun contactNameFor(number: String): String? {
+    val context = LocalContext.current
+    // Keyed on the number, but the old name lingers until the lookup ends, so pair them up.
+    val found by produceState<Pair<String, String?>?>(null, number) {
+        value = number to withContext(Dispatchers.IO) { FolderRules.contactName(context, number) }
+    }
+    return found?.takeIf { it.first == number }?.second
+}
+
+@Composable
+private fun ruleText(rule: FolderRule): String =
+    FolderRules.describe(rule, if (rule.kind == FolderRules.KIND_SENDER) contactNameFor(rule.value) else null)
 
 @Composable
 private fun AddRuleDialog(onDismiss: () -> Unit, onAdd: (FolderRule) -> Unit) {
@@ -480,6 +499,12 @@ private fun AddRuleDialog(onDismiss: () -> Unit, onAdd: (FolderRule) -> Unit) {
     val isRegex = kind == FolderRules.KIND_REGEX
     val regex = if (isRegex && value.isNotBlank()) FolderRules.compile(value) else null
     val regexError = isRegex && value.isNotBlank() && regex == null
+    val context = LocalContext.current
+    val isSender = kind == FolderRules.KIND_SENDER
+    val senderName = if (isSender) contactNameFor(value.trim()) else null
+    val pickPerson = rememberLauncherForActivityResult(PickPhone()) { uri ->
+        uri?.let { readPhone(context, it) }?.let { value = it.number.trim() }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -497,6 +522,12 @@ private fun AddRuleDialog(onDismiss: () -> Unit, onAdd: (FolderRule) -> Unit) {
                         Text(label)
                     }
                 }
+                if (isSender) {
+                    OutlinedButton(
+                        onClick = { pickPerson.launch(Unit) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) { Text("Choose from contacts") }
+                }
                 if (needsValue) {
                     OutlinedTextField(
                         value = value,
@@ -504,7 +535,7 @@ private fun AddRuleDialog(onDismiss: () -> Unit, onAdd: (FolderRule) -> Unit) {
                         label = {
                             Text(
                                 when (kind) {
-                                    FolderRules.KIND_SENDER -> "Number or sender name"
+                                    FolderRules.KIND_SENDER -> "Or type a number or sender name"
                                     FolderRules.KIND_REGEX -> "Regular expression"
                                     else -> "Word or phrase"
                                 }
@@ -522,6 +553,7 @@ private fun AddRuleDialog(onDismiss: () -> Unit, onAdd: (FolderRule) -> Unit) {
                         isError = regexError,
                         supportingText = when {
                             regexError -> ({ Text("That isn't a valid pattern") })
+                            senderName != null -> ({ Text(senderName, color = MaterialTheme.colorScheme.primary) })
                             isRegex -> ({ Text("Not case-sensitive. Matches anywhere in the text.") })
                             else -> null
                         },

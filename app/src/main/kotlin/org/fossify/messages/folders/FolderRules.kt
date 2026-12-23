@@ -1,6 +1,8 @@
 package org.fossify.messages.folders
 
 import android.content.Context
+import android.net.Uri
+import android.provider.ContactsContract.PhoneLookup
 import org.fossify.commons.extensions.getMyContactsCursor
 import org.fossify.commons.helpers.ContactLookupResult
 import org.fossify.commons.helpers.SimpleContactsHelper
@@ -24,14 +26,30 @@ object FolderRules {
     const val KIND_OTP = "otp"
     const val KIND_REGEX = "regex"
 
-    fun describe(rule: FolderRule): String = when (rule.kind) {
-        KIND_SENDER -> "Sender is ${rule.value}"
+    private const val MIN_PHONE_DIGITS = 7
+
+    /** [senderName] is the contact name for a KIND_SENDER rule's number, when there is one. */
+    fun describe(rule: FolderRule, senderName: String? = null): String = when (rule.kind) {
+        KIND_SENDER -> if (senderName == null) "Sender is ${rule.value}" else "Sender is $senderName (${rule.value})"
         KIND_SHORT_CODE -> "Sender is a short code or business name"
         KIND_NOT_CONTACT -> "Sender isn't in my contacts"
         KIND_CONTAINS -> "Text contains \"${rule.value}\""
         KIND_OTP -> "Text is a verification code (OTP)"
         KIND_REGEX -> "Text matches /${rule.value}/"
         else -> rule.kind
+    }
+
+    /** The contact saved under [number], or null for unknown numbers, short codes and sender names. */
+    fun contactName(context: Context, number: String): String? {
+        if (number.any(Char::isLetter) || number.count(Char::isDigit) < MIN_PHONE_DIGITS) return null
+        return try {
+            val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+            context.contentResolver.query(uri, arrayOf(PhoneLookup.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0)?.takeIf(String::isNotBlank) else null
+            }
+        } catch (e: Exception) {
+            null // e.g. no contacts permission: the number alone is fine
+        }
     }
 
     /** Case-insensitive; returns null when [pattern] isn't a valid regular expression. */
