@@ -44,6 +44,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.net.toUri
+import androidx.core.view.ContentInfoCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
@@ -135,6 +136,7 @@ import org.fossify.messages.extensions.getThreadId
 import org.fossify.messages.extensions.getThreadParticipants
 import org.fossify.messages.extensions.getThreadTitle
 import org.fossify.messages.extensions.indexOfFirstOrNull
+import org.fossify.messages.extensions.getExtensionFromMimeType
 import org.fossify.messages.extensions.isGifMimeType
 import org.fossify.messages.extensions.isImageMimeType
 import org.fossify.messages.extensions.launchConversationDetails
@@ -162,6 +164,7 @@ import org.fossify.messages.helpers.CAPTURE_AUDIO_INTENT
 import org.fossify.messages.helpers.CAPTURE_PHOTO_INTENT
 import org.fossify.messages.helpers.CAPTURE_VIDEO_INTENT
 import org.fossify.messages.helpers.FILE_SIZE_NONE
+import org.fossify.messages.helpers.MMS_OVERHEAD_BYTES
 import org.fossify.messages.helpers.IS_LAUNCHED_FROM_SHORTCUT
 import org.fossify.messages.helpers.IS_RECYCLE_BIN
 import org.fossify.messages.helpers.MESSAGES_LIMIT
@@ -289,6 +292,7 @@ class ThreadActivity : SimpleActivity() {
         )
 
         isActivityVisible = true
+        visibleThreadId = threadId
 
         notificationManager.cancel(threadId.hashCode())
 
@@ -322,6 +326,7 @@ class ThreadActivity : SimpleActivity() {
         saveDraftMessage()
         bus?.post(Events.RefreshConversations())
         isActivityVisible = false
+        visibleThreadId = null
     }
 
     override fun onStop() {
@@ -904,6 +909,10 @@ class ThreadActivity : SimpleActivity() {
             }
 
             threadSendMessage.isClickable = false
+            // GIFs and stickers from the keyboard, and pictures pasted into the box
+            ViewCompat.setOnReceiveContentListener(threadTypeMessage, arrayOf("image/*")) { _, content ->
+                receiveKeyboardContent(content)
+            }
             threadTypeMessage.onTextChangeListener {
                 messageToResend = null
                 checkSendMessageAvailability()
@@ -1504,6 +1513,63 @@ class ThreadActivity : SimpleActivity() {
 
     private fun getAttachmentSelections() = getAttachmentsAdapter()?.attachments ?: emptyList()
 
+    /** Attaches any pictures in [content] and returns the rest (plain text) for the box to handle as usual. */
+    private fun receiveKeyboardContent(content: ContentInfoCompat): ContentInfoCompat? {
+        val split = content.partition { it.uri != null }
+        val pictures: ContentInfoCompat? = split.first
+        if (pictures != null) {
+            ensureBackgroundThread {
+                for (i in 0 until pictures.clip.itemCount) {
+                    val uri = pictures.clip.getItemAt(i).uri
+                    val copy = copyToAttachments(uri, pictures.clip.description.getMimeType(0))
+                    runOnUiThread {
+                        if (isDestroyed) return@runOnUiThread
+                        if (copy != null) addAttachment(copy) else toast(org.fossify.commons.R.string.unknown_error_occurred)
+                    }
+                }
+            }
+        }
+        return split.second
+    }
+
+    /** The keyboard only lends us its file, but an undo delay or a scheduled send may read it much later. */
+    private fun copyToAttachments(uri: Uri, clipMimeType: String): Uri? = try {
+        // Stickers come as "image/webp.wasticker"
+        val mimeType = (contentResolver.getType(uri) ?: clipMimeType).removeSuffix(".wasticker")
+        if (!mimeType.isImageMimeType()) {
+            null
+        } else {
+            val file = File.createTempFile("attachment_", mimeType.getExtensionFromMimeType(), getAttachmentsDir())
+            contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { input.copyTo(it) }
+                getMyFileUri(file)
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * GIFs can't be shrunk like photos, and most are bigger than the cautious default limit. Until the
+     * user picks a limit, allow what the carrier says it accepts.
+     */
+    @Suppress("DEPRECATION")
+    private fun getGifSizeLimit(): Long {
+        val limit = config.mmsFileSizeLimit
+        if (config.isMmsFileSizeLimitChosen) return limit
+        val carrierLimit = try {
+            val subscriptionId = availableSIMCards.getOrNull(currentSIMCardIndex)?.subscriptionId
+                ?: SmsManager.getDefaultSmsSubscriptionId()
+            SmsManager.getSmsManagerForSubscriptionId(subscriptionId)
+                .carrierConfigValues
+                .getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE)
+                .toLong() - MMS_OVERHEAD_BYTES
+        } catch (_: Exception) {
+            0L
+        }
+        return maxOf(limit, carrierLimit)
+    }
+
     private fun addAttachment(uri: Uri) {
         val id = uri.toString()
         if (getAttachmentSelections().any { it.id == id }) {
@@ -1521,7 +1587,7 @@ class ThreadActivity : SimpleActivity() {
         if (isGif || !isImage) {
             // is it assumed that images will always be compressed below the max MMS size limit
             val fileSize = getFileSizeFromUri(uri)
-            val mmsFileSizeLimit = config.mmsFileSizeLimit
+            val mmsFileSizeLimit = if (isGif) getGifSizeLimit() else config.mmsFileSizeLimit
             if (mmsFileSizeLimit != FILE_SIZE_NONE && fileSize > mmsFileSizeLimit) {
                 toast(R.string.attachment_sized_exceeds_max_limit, length = Toast.LENGTH_LONG)
                 return
@@ -2002,6 +2068,7 @@ class ThreadActivity : SimpleActivity() {
         if (messageSnapshot.isNotEmpty() && messageSnapshot.all { it.isScheduled } && newMessages.isNotEmpty()) {
             // update scheduled messages with real thread id
             threadId = newThreadId
+            if (isActivityVisible) visibleThreadId = newThreadId
             updateScheduledMessagesThreadId(
                 messages = messageSnapshot.filter { it.threadId != threadId },
                 newThreadId = threadId
@@ -2347,5 +2414,10 @@ class ThreadActivity : SimpleActivity() {
         private const val MIN_DATE_TIME_DIFF_SECS = 300
         private const val SCROLL_TO_BOTTOM_FAB_LIMIT = 20
         private const val PREFETCH_THRESHOLD = 45
+
+        /** The conversation on screen right now, if any. Its new texts are read as they arrive. */
+        @Volatile
+        var visibleThreadId: Long? = null
+            private set
     }
 }

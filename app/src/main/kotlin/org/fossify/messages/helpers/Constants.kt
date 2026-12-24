@@ -83,6 +83,8 @@ const val FILE_SIZE_300_KB = 307_200L
 const val FILE_SIZE_600_KB = 614_400L
 const val FILE_SIZE_1_MB = 1_048_576L
 const val FILE_SIZE_2_MB = 2_097_152L
+/** Room for the rest of an MMS (headers, text) next to its attachment. */
+const val MMS_OVERHEAD_BYTES = 10_240L
 
 const val MESSAGES_LIMIT = 50
 const val MAX_MESSAGE_LENGTH = 5000

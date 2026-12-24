@@ -50,6 +50,7 @@ import org.fossify.commons.helpers.isQPlus
 import org.fossify.commons.models.PhoneNumber
 import org.fossify.commons.models.SimpleContact
 import org.fossify.messages.R
+import org.fossify.messages.activities.ThreadActivity
 import org.fossify.messages.databases.MessagesDatabase
 import org.fossify.messages.helpers.AttachmentUtils.parseAttachmentNames
 import org.fossify.messages.helpers.Config
@@ -1072,6 +1073,8 @@ fun Context.showReceivedMessageNotification(
     bitmap: Bitmap?,
 ) {
     Handler(Looper.getMainLooper()).post {
+        // Checked here, on the thread that opens and closes screens, so nothing can slip in between.
+        if (ThreadActivity.visibleThreadId == threadId) return@post
         notificationHelper.showMessageNotification(
             messageId = messageId,
             isMms = isMms,

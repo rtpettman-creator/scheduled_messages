@@ -62,6 +62,10 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getLong(MMS_FILE_SIZE_LIMIT, FILE_SIZE_200_KB)
         set(mmsFileSizeLimit) = prefs.edit().putLong(MMS_FILE_SIZE_LIMIT, mmsFileSizeLimit).apply()
 
+    /** False while [mmsFileSizeLimit] is just the default rather than something the user picked. */
+    val isMmsFileSizeLimitChosen: Boolean
+        get() = prefs.contains(MMS_FILE_SIZE_LIMIT)
+
     var pinnedConversations: Set<String>
         get() = prefs.getStringSet(PINNED_CONVERSATIONS, HashSet<String>())!!
         set(pinnedConversations) = prefs.edit()

@@ -27,6 +27,7 @@ import com.bumptech.glide.load.resource.bitmap.FitCenter
 import com.bumptech.glide.request.RequestListener
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.Target
+import com.bumptech.glide.signature.ObjectKey
 import org.fossify.commons.adapters.MyRecyclerViewListAdapter
 import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.extensions.applyColorFilter
@@ -107,6 +108,7 @@ class ThreadAdapter(
     private val maxChatBubbleWidth = (activity.usableScreenSize.x * 0.8f).toInt()
 
     companion object {
+        private const val ANIMATED_CACHE_KEY = "animated"
         private const val MAX_MEDIA_HEIGHT_RATIO = 3
         private const val SIM_BITS = 21
         private const val SIM_MASK = (1L shl SIM_BITS) - 1
@@ -512,11 +514,12 @@ class ThreadAdapter(
             .diskCacheStrategy(DiskCacheStrategy.RESOURCE)
             .placeholder(placeholderDrawable)
             .transform(FitCenter())
+            // Skips the still copies of GIFs that versions up to 1.10.4 left in Glide's disk cache
+            .signature(ObjectKey(ANIMATED_CACHE_KEY))
 
         Glide.with(root.context)
             .load(uri)
             .apply(options)
-            .dontAnimate()
             .override(maxChatBubbleWidth, maxChatBubbleWidth * MAX_MEDIA_HEIGHT_RATIO)
             .downsample(DownsampleStrategy.AT_MOST)
             .listener(object : RequestListener<Drawable> {
