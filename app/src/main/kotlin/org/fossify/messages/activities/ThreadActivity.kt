@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
 import android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -27,6 +28,7 @@ import android.text.format.DateUtils
 import android.text.format.DateUtils.FORMAT_NO_YEAR
 import android.text.format.DateUtils.FORMAT_SHOW_DATE
 import android.text.format.DateUtils.FORMAT_SHOW_TIME
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -168,6 +170,7 @@ import org.fossify.messages.helpers.MMS_OVERHEAD_BYTES
 import org.fossify.messages.helpers.IS_LAUNCHED_FROM_SHORTCUT
 import org.fossify.messages.helpers.IS_RECYCLE_BIN
 import org.fossify.messages.helpers.MESSAGES_LIMIT
+import org.fossify.messages.helpers.PHOTO_LOG_TAG
 import org.fossify.messages.helpers.PICK_CONTACT_INTENT
 import org.fossify.messages.helpers.PICK_DOCUMENT_INTENT
 import org.fossify.messages.helpers.PICK_PHOTO_INTENT
@@ -248,6 +251,7 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        logPhoto("screen created, rebuilt=${savedInstanceState != null}")
         setContentView(binding.root)
         setupOptionsMenu()
         refreshMenuItems()
@@ -274,6 +278,12 @@ class ThreadActivity : SimpleActivity() {
         isRecycleBin = intent.getBooleanExtra(IS_RECYCLE_BIN, false)
         isLaunchedFromShortcut = intent.getBooleanExtra(IS_LAUNCHED_FROM_SHORTCUT, false)
 
+        if (savedInstanceState != null) {
+            // onRestoreInstanceState brings back what was attached, including these
+            intent.removeExtra(THREAD_ATTACHMENT_URI)
+            intent.removeExtra(THREAD_ATTACHMENT_URIS)
+        }
+
         bus = EventBus.getDefault()
         bus!!.register(this)
 
@@ -281,6 +291,32 @@ class ThreadActivity : SimpleActivity() {
         setupAttachmentPickerView()
         hideAttachmentPicker()
         maybeSetupRecycleBinView()
+    }
+
+    /** Android may close this screen while the camera is open; keep what the returning photo needs. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_CAPTURED_IMAGE_URI, capturedImageUri?.toString())
+        outState.putStringArrayList(
+            STATE_ATTACHMENT_URIS,
+            getAttachmentSelections().map { it.uri.toString() }.toArrayList()
+        )
+        logPhoto("state saved")
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        capturedImageUri = savedInstanceState.getString(STATE_CAPTURED_IMAGE_URI)?.toUri()
+        savedInstanceState.getStringArrayList(STATE_ATTACHMENT_URIS)?.forEach { addAttachment(it.toUri()) }
+        logPhoto("state restored")
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        logPhoto("phone turned, orientation=${newConfig.orientation}")
+        // the picker is as tall as the keyboard was before turning the phone, which may not fit now
+        isAttachmentPickerVisible = false
+        hideAttachmentPicker()
     }
 
     override fun onResume() {
@@ -349,6 +385,7 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        logPhoto("screen destroyed, finishing=$isFinishing, rebuilding=$isChangingConfigurations")
         bus?.unregister(this)
     }
 
@@ -431,11 +468,13 @@ class ThreadActivity : SimpleActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
         super.onActivityResult(requestCode, resultCode, resultData)
+        logPhoto("result: request=$requestCode, result=$resultCode, hasData=${resultData?.data != null}")
         if (resultCode != Activity.RESULT_OK) return
         val data = resultData?.data
         messageToResend = null
 
         if (requestCode == CAPTURE_PHOTO_INTENT && capturedImageUri != null) {
+            logPhoto("photo is ${getFileSizeFromUri(capturedImageUri!!)} bytes")
             addAttachment(capturedImageUri!!)
         } else if (data != null) {
             when (requestCode) {
@@ -1449,6 +1488,7 @@ class ThreadActivity : SimpleActivity() {
         val intent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
             putExtra(MediaStore.EXTRA_OUTPUT, capturedImageUri)
         }
+        logPhoto("opening camera")
         launchActivityForResult(intent, CAPTURE_PHOTO_INTENT)
     }
 
@@ -1579,6 +1619,7 @@ class ThreadActivity : SimpleActivity() {
 
         val mimeType = contentResolver.getType(uri)
         if (mimeType == null) {
+            logPhoto("not attached: unknown file type")
             toast(org.fossify.commons.R.string.unknown_error_occurred)
             return
         }
@@ -1618,6 +1659,16 @@ class ThreadActivity : SimpleActivity() {
         )
         adapter.addAttachment(attachment)
         checkSendMessageAvailability()
+        logPhoto("attached, type=$mimeType")
+    }
+
+    /** Never put message text, names or numbers in here. */
+    private fun logPhoto(event: String) {
+        val screen = Integer.toHexString(System.identityHashCode(this))
+        Log.i(
+            PHOTO_LOG_TAG,
+            "[$screen] $event (awaiting=${capturedImageUri?.lastPathSegment}, attached=${getAttachmentSelections().size})"
+        )
     }
 
     private fun saveAttachments(resultData: Intent) {
@@ -2414,6 +2465,8 @@ class ThreadActivity : SimpleActivity() {
         private const val MIN_DATE_TIME_DIFF_SECS = 300
         private const val SCROLL_TO_BOTTOM_FAB_LIMIT = 20
         private const val PREFETCH_THRESHOLD = 45
+        private const val STATE_CAPTURED_IMAGE_URI = "captured_image_uri"
+        private const val STATE_ATTACHMENT_URIS = "attachment_uris"
 
         /** The conversation on screen right now, if any. Its new texts are read as they arrive. */
         @Volatile

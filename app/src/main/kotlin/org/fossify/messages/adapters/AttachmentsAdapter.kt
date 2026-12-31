@@ -2,6 +2,7 @@ package org.fossify.messages.adapters
 
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -46,6 +47,7 @@ import org.fossify.messages.helpers.AudioPlayerManager
 import org.fossify.messages.helpers.EXTRA_VCARD_URI
 import org.fossify.messages.helpers.FILE_SIZE_NONE
 import org.fossify.messages.helpers.ImageCompressor
+import org.fossify.messages.helpers.PHOTO_LOG_TAG
 import org.fossify.messages.helpers.setupAudioPreview
 import org.fossify.messages.helpers.setupDocumentPreview
 import org.fossify.messages.helpers.setupVCardPreview
@@ -180,6 +182,7 @@ class AttachmentsAdapter(
                 compressionProgress.beVisible()
 
                 imageCompressor.compressImage(attachment.uri, config.mmsFileSizeLimit) { compressedUri ->
+                    Log.i(PHOTO_LOG_TAG, "shrink finished, ok=${compressedUri != null}")
                     activity.runOnUiThread {
                         when (compressedUri) {
                             attachment.uri -> {
@@ -230,6 +233,7 @@ class AttachmentsAdapter(
                     target: Target<Drawable>,
                     isFirstResource: Boolean
                 ): Boolean {
+                    Log.w(PHOTO_LOG_TAG, "preview failed, attachment removed", e)
                     removeAttachment(attachment)
                     activity.toast(org.fossify.commons.R.string.unknown_error_occurred)
                     return false

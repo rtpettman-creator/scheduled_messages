@@ -89,6 +89,9 @@ const val MMS_OVERHEAD_BYTES = 10_240L
 const val MESSAGES_LIMIT = 50
 const val MAX_MESSAGE_LENGTH = 5000
 
+/** Follow a photo from the camera to the message box with: adb logcat -s PhotoFlow */
+const val PHOTO_LOG_TAG = "PhotoFlow"
+
 // intent launch request codes
 const val PICK_PHOTO_INTENT = 42
 const val PICK_VIDEO_INTENT = 49
